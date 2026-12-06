@@ -1,11 +1,14 @@
 <!doctype html>
 <html lang="ja">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'">
-<title>デジタルタイムシート｜編集モック</title>
+<title>デジタルタイムシート｜Windows 11 液タブ版</title>
 <!--
 設計経緯（2026-12-06）
+再作成の経緯: Windows 11・16インチFHDの非タッチ液タブを対象とし、
+デスクトップの作業面を上部バー・カット情報・左右の作業領域・保存状態の4段に固定した。
+1920px幅と125%表示時の1536 CSS px幅の両方で、左の入力道具に同じ幅を確保する。
 元資料 system-brief.html と index.html の「選んだマスに直接入力」「1/2/3コマ送り」
 「100コマページ」を継承。尺表示・CSV処理は元の関数を再利用した。
 F-18/N-10: 29pxの密な紙面を直接操作する案を改め、編集は48px以上のDOMグリッド、
@@ -16,7 +19,81 @@ F-19/26/28: 交換形式と素材命名の検証は別。未検証形式を互�
 このファイルはサンプル1カットの操作検討用。原版の機能を置き換えるリリースではない。
 -->
 <style>
-*{box-sizing:border-box} :root{font:16px/1.5 "Yu Gothic UI",Meiryo,sans-serif;color:#242f2a;background:#f4f4ee;--green:#20583f;--edge:#c9d1c5}body{margin:0}button,input,select,summary{font:inherit;color:inherit}button,select,summary{cursor:pointer}button,input,select,summary{min-height:48px}button{min-width:48px;background:white;border:1px solid #a8b5a9;border-radius:6px;padding:6px 15px;font-weight:600}button:hover,summary:hover{background:#e9efe5}button:disabled{opacity:.48;cursor:default}button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #b45812;outline-offset:-3px}.primary,button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}.bar,.actions,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar{background:#183b2c;color:#fff;padding:10px 24px;justify-content:space-between}.bar strong{font-size:21px}.brand{display:flex;align-items:center;gap:12px}.mark{width:28px;height:33px;border:2px solid #cfe777;background:repeating-linear-gradient(to bottom,transparent 0 6px,#cfe777 6px 8px);border-radius:3px}.bar button{background:transparent;color:white;border-color:#819789}.bar button:last-child{background:#dfeda9;color:#213c28}.shell{height:100dvh;display:flex;flex-direction:column;min-height:560px}.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 24px}.heading h1{font-size:26px;margin:0}.sub{color:#546255}.layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;padding:0 24px 12px;flex:1;min-height:0}.panel,.sheet{background:#fff;border:1px solid var(--edge);border-radius:10px}.panel{padding:18px;overflow:auto}.panel h2,.sheet h2,dialog h2{margin:0;font-size:20px}.panel section+section{border-top:1px solid var(--edge);margin-top:18px;padding-top:16px}.panel h3{font-size:16px;margin:0 0 8px}.pos{font-weight:bold;color:var(--green);margin:8px 0}.controls{display:flex;gap:5px;flex-wrap:wrap}.controls button{flex:1;padding:4px 8px}.wide{width:100%;margin-top:8px}.sheet{display:flex;flex-direction:column;overflow:hidden}.sheetbar{padding:10px 14px;justify-content:space-between;border-bottom:1px solid var(--edge)}.viewport{overflow:auto;min-height:0;flex:1;scroll-padding-top:54px;scroll-padding-left:90px}.grid{width:100%;min-width:670px;border-collapse:separate;border-spacing:0;table-layout:fixed}.grid th,.grid td{padding:0;border-right:1px solid #cdd5cb;border-bottom:1px solid #dce1d9}.grid thead th{position:sticky;top:0;background:#e9eee6;height:50px;z-index:2}.grid .frame{width:84px;position:sticky;left:0;background:#f0f2ea;color:#4c594d;z-index:1;font-variant-numeric:tabular-nums}.grid thead .frame{z-index:3}.grid .notes{width:24%}.grid tr.beat>*{border-top:2px solid #889b89}.grid tr.second>*{border-top:3px solid #485d4d}.grid tr.end>*{border-bottom:4px double #a94130}.grid .cell{width:100%;height:50px;border:0;border-radius:0;padding:3px;font-weight:500;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.grid td.active{background:#e3efce;box-shadow:inset 0 0 0 3px var(--green)}.grid tr.current .frame{background:#d7e6c7;color:#203b21}.grid .hold{color:#72806f}.grid input{width:100%;height:50px;border:2px solid var(--green);text-align:center}.tail{background:#f1f0eb}.sheetfoot,footer{padding:8px 16px;color:#435045}.sheetfoot{border-top:1px solid var(--edge);background:#f6f8f3}footer{justify-content:space-between;padding:0 24px 10px}footer button{background:transparent}.smalltext{font-size:16px}.pages{font-variant-numeric:tabular-nums}.overview{padding:16px;display:grid;gap:8px}.overview button{text-align:left;display:flex;align-items:center;gap:16px}.ticks{flex:1;display:flex;gap:2px}.ticks i{flex:1;height:16px;background:#e3e8df}.ticks i.on{background:#48805d}dialog{padding:24px;width:min(560px,95vw);max-height:88vh;border:1px solid #778a78;border-radius:10px}dialog::backdrop{background:#12251da8}dialog h2{margin-bottom:14px}label{display:block;font-weight:bold;margin:12px 0 4px}dialog input,dialog select{width:100%;border:1px solid #91a392;border-radius:5px;padding:6px 10px}dialog .actions{justify-content:flex-end;margin-top:18px}summary{padding:12px 0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2e9;padding:12px}.err{color:#913318;font-weight:bold}.hide,[hidden]{display:none!important}@media(max-width:980px){.layout{grid-template-columns:205px minmax(0,1fr);padding-inline:10px;gap:8px}.panel{padding:10px}.heading{padding:8px 12px}}@media(max-width:680px){.shell{height:auto}.layout{display:flex;flex-direction:column}.viewport{height:55vh;flex:auto}.panel{max-height:240px}}
+*{box-sizing:border-box}
+ :root{font:16px/1.5 "Yu Gothic UI",Meiryo,sans-serif;color:#242f2a;background:#f4f4ee;--green:#20583f;--edge:#c9d1c5}
+body{margin:0}
+button,input,select,summary{font:inherit;color:inherit}
+button,select,summary{cursor:pointer}
+button,input,select,summary{min-height:48px}
+button{min-width:48px;background:white;border:1px solid #a8b5a9;border-radius:6px;padding:6px 15px;font-weight:600}
+button:hover,summary:hover{background:#e9efe5}
+button:disabled{opacity:.48;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible{outline:3px solid #b45812;outline-offset:-3px}
+.primary,button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+.bar,.actions,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{background:#183b2c;color:#fff;padding:10px 24px;justify-content:space-between}
+.bar strong{font-size:21px}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:28px;height:33px;border:2px solid #cfe777;background:repeating-linear-gradient(to bottom,transparent 0 6px,#cfe777 6px 8px);border-radius:3px}
+.bar button{background:transparent;color:white;border-color:#819789}
+.bar button:last-child{background:#dfeda9;color:#213c28}
+/* ウィンドウを狭めた場合も道具の移動やマスの縮小を避け、作業面全体を横にスクロールする。 */
+.shell{height:100vh;min-height:650px;min-width:1160px;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 24px}
+.heading h1{font-size:26px;margin:0}
+.sub{color:#546255}
+.layout{display:grid;grid-template-columns:264px minmax(0,1fr);gap:16px;padding:0 24px 12px;flex:1;min-height:0}
+.panel,.sheet{background:#fff;border:1px solid var(--edge);border-radius:10px}
+.panel{padding:18px;overflow:auto}
+.panel h2,.sheet h2,dialog h2{margin:0;font-size:20px}
+.panel section+section{border-top:1px solid var(--edge);margin-top:18px;padding-top:16px}
+.panel h3{font-size:16px;margin:0 0 8px}
+.pos{font-weight:bold;color:var(--green);margin:8px 0}
+.controls{display:flex;gap:5px;flex-wrap:wrap}
+.controls button{flex:1;padding:4px 8px}
+.wide{width:100%;margin-top:8px}
+.sheet{display:flex;flex-direction:column;overflow:hidden}
+.sheetbar{padding:10px 14px;justify-content:space-between;border-bottom:1px solid var(--edge)}
+.viewport{overflow:auto;min-height:0;flex:1;scroll-padding-top:54px;scroll-padding-left:90px}
+.grid{width:100%;min-width:670px;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.grid th,.grid td{padding:0;border-right:1px solid #cdd5cb;border-bottom:1px solid #dce1d9}
+.grid thead th{position:sticky;top:0;background:#e9eee6;height:50px;z-index:2}
+.grid .frame{width:84px;position:sticky;left:0;background:#f0f2ea;color:#4c594d;z-index:1;font-variant-numeric:tabular-nums}
+.grid thead .frame{z-index:3}
+.grid .notes{width:24%}
+.grid tr.beat>*{border-top:2px solid #889b89}
+.grid tr.second>*{border-top:3px solid #485d4d}
+.grid tr.end>*{border-bottom:4px double #a94130}
+.grid .cell{width:100%;height:50px;border:0;border-radius:0;padding:3px;font-weight:500;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid td.active{background:#e3efce;box-shadow:inset 0 0 0 3px var(--green)}
+.grid tr.current .frame{background:#d7e6c7;color:#203b21}
+.grid .hold{color:#72806f}
+.grid input{width:100%;height:50px;border:2px solid var(--green);text-align:center}
+.tail{background:#f1f0eb}
+.sheetfoot,footer{padding:8px 16px;color:#435045}
+.sheetfoot{border-top:1px solid var(--edge);background:#f6f8f3}
+footer{justify-content:space-between;padding:0 24px 10px}
+footer button{background:transparent}
+.smalltext{font-size:16px}
+.pages{font-variant-numeric:tabular-nums}
+.overview{padding:16px;display:grid;gap:8px}
+.overview button{text-align:left;display:flex;align-items:center;gap:16px}
+.ticks{flex:1;display:flex;gap:2px}
+.ticks i{flex:1;height:16px;background:#e3e8df}
+.ticks i.on{background:#48805d}
+dialog{padding:24px;width:560px;max-height:calc(100vh - 64px);border:1px solid #778a78;border-radius:10px}
+dialog::backdrop{background:#12251da8}
+dialog h2{margin-bottom:14px}
+label{display:block;font-weight:bold;margin:12px 0 4px}
+dialog input,dialog select{width:100%;border:1px solid #91a392;border-radius:5px;padding:6px 10px}
+dialog .actions{justify-content:flex-end;margin-top:18px}
+summary{padding:12px 0;font-weight:bold}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2e9;padding:12px}
+.err{color:#913318;font-weight:bold}
+.hide,[hidden]{display:none!important}
+/* Windows 11・16インチFHD液タブ用。作業面は左右配置とし、狭いウィンドウは横スクロールで扱う。 */
+.bar,.heading,.sheetbar,footer{flex-wrap:nowrap}
+
 </style></head>
 <body><main class="shell">
 <header class="bar"><div class="brand"><span class="mark" aria-hidden="true"></span><strong>デジタルタイムシート</strong></div><div class="actions"><button id="imp">インポート</button><button id="exp">エクスポート</button></div></header>
@@ -226,7 +303,7 @@ $('imp').onclick=()=>modal('インポート','<label for="file">このモック�
  if(!valid(next))throw Error('未対応の列・尺・形式が含まれるため読み込めません。現在の入力は保持されています。');
  changeDoc('モック原本を読み込み',()=>doc=next);overview=false;locate(1,1)
 });
-$('history').onclick=()=>modal('設計経緯','<p><b>紙面と入力の大きさ（F-18・N-10）</b><br>元の試作の100コマ単位を継承。通常のマスを50px高とし、全体表示は10コマ単位の位置選びにしました。</p><p><b>絵の続きと尺（F-17・22・24）</b><br>サンプルは120コマです。101コマ目の絵は120コマ目まで続きます。明示したカット尻をCSVにも使います。</p><p><b>保存と互換性（F-04・11・19・27）</b><br>このモックは端末内に保存します。社内サーバーの版管理・競合、XDTS・撮影ソフトとの互換、Windows実機での操作性は要確認です。</p>');
+$('history').onclick=()=>modal('設計経緯','<p><b>対象端末</b><br>Windows 11の16インチFHD非タッチ液タブ用に再作成しました。左側の入力道具を264px幅に固定し、残りの幅をシートに使います。ペン先またはマウスで場所を選び、キーボードで入力します。</p><p><b>紙面と入力の大きさ（F-18・N-10）</b><br>元の試作の100コマ単位を継承。通常のマスを50px高とし、全体表示は10コマ単位の位置選びにしました。</p><p><b>絵の続きと尺（F-17・22・24）</b><br>サンプルは120コマです。101コマ目の絵は120コマ目まで続きます。明示したカット尻をCSVにも使います。</p><p><b>保存と互換性（F-04・11・19・27）</b><br>このモックは端末内に保存します。社内サーバーの版管理・競合、XDTS・撮影ソフトとの互換、Windows実機での操作性は要確認です。</p>');
 try{const raw=localStorage.getItem(key);if(raw){const prior=JSON.parse(raw);if(!valid(prior))throw Error();doc=prior;$('status').textContent='この端末の保存内容を表示中'}}catch{$('status').textContent='以前の保存内容を開けません。サンプルを表示中'}
 render();
 </script></body></html>
