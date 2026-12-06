@@ -1046,6 +1046,9 @@ canvas {
     object-fit: contain;
   }
 }
+
+.stamp-hint { font-size: 14px; color: #4B5259; margin: 2px 0 6px; line-height: 1.5; }
+.stamp-sub { grid-column: 1 / -1; font-size: 14px; color: #1B60A2; font-weight: 700; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -1077,7 +1080,7 @@ canvas {
       <button class="color-btn" data-color="#C0392B"><span class="color-dot" style="background:#C0392B"></span>赤</button>
       <button class="color-btn" data-color="#1B60A2"><span class="color-dot" style="background:#1B60A2"></span>青</button>
       <button class="tbtn" id="fmt-bold">太字</button>
-      <button class="tbtn" id="fmt-circle" title="原画番号を○で囲みます">○囲み</button>
+      <button class="tbtn" id="fmt-circle" title="原画番号を○で囲みます">数字を○で囲む</button>
       <button class="tbtn" id="fmt-down" title="文字を小さく">小</button>
       <span id="size-val" title="文字の大きさ">20</span>
       <button class="tbtn" id="fmt-up" title="文字を大きく">大</button>
@@ -1087,9 +1090,7 @@ canvas {
 
     <!-- ページ送り -->
     <div class="tb-group">
-      <button class="tbtn" id="prev" title="前の100コマへ">‹ 前</button>
-      <span id="pageinfo">1〜100コマ</span>
-      <button class="tbtn" id="next" title="次の100コマへ">次 ›</button>
+      <span id="pageinfo" title="入れた最後のコマの先に、白いコマがいつも続きます">下へ続きます</span>
     </div>
 
     <!-- 拡大縮小 -->
@@ -1110,29 +1111,24 @@ canvas {
   <!-- 作業エリア（左: 道具・印パレット / 右: タイムシート） -->
   <div id="workspace">
     <div id="rail">
-      <div class="rail-sec">
-        <div class="rail-title">道具</div>
-        <button class="rbtn on" data-mode="select">選ぶ・入力</button>
-        <button class="rbtn" data-mode="range">続き線を引く</button>
-      </div>
-
-      <div class="rail-sep"></div>
-
       <div class="rail-sec" id="stamp-sec">
         <div class="rail-title">ワンクリック印</div>
+        <div class="stamp-hint">使い方: ①マスを押す → ②印を押す。選んだマスに、その印が入ります</div>
         <div class="stamp-grid">
-          <button type="button" class="sbtn" data-stamp="●" title="中割り">●<small>中割</small></button>
-          <button type="button" class="sbtn" data-stamp="×" title="カラ">×<small>カラ</small></button>
-          <button type="button" class="sbtn" data-stamp="○" title="白丸">○</button>
-          <button type="button" class="sbtn" data-stamp="△" title="三角">△</button>
-          <button type="button" class="sbtn" data-stamp="原">原</button>
-          <button type="button" class="sbtn" data-stamp="動">動</button>
-          <button type="button" class="sbtn" data-stamp="PAN">PAN</button>
-          <button type="button" class="sbtn" data-stamp="FIX">FIX</button>
-          <button type="button" class="sbtn" data-stamp="T.U">T.U</button>
-          <button type="button" class="sbtn" data-stamp="T.B">T.B</button>
-          <button type="button" class="sbtn" data-stamp="S.L">S.L</button>
-          <button type="button" class="sbtn" data-stamp="F.I">F.I</button>
+          <div class="stamp-sub">動きの印</div>
+          <button type="button" class="sbtn" data-stamp="●" title="中割りの位置に入れます">●<small>中割</small></button>
+          <button type="button" class="sbtn" data-stamp="×" title="絵が無いコマ(カラ)に入れます">×<small>カラ</small></button>
+          <button type="button" class="sbtn" data-stamp="○" title="白丸の印を1つ入れます。数字を○で囲む(上の「数字を○で囲む」)のとは別です">○<small>白丸</small></button>
+          <button type="button" class="sbtn" data-stamp="△" title="三角の印を1つ入れます">△<small>三角</small></button>
+          <button type="button" class="sbtn" data-stamp="原" title="「原」の印を入れます">原<small>原画</small></button>
+          <button type="button" class="sbtn" data-stamp="動" title="「動」の印を入れます">動<small>動画</small></button>
+          <div class="stamp-sub">カメラ欄の印</div>
+          <button type="button" class="sbtn" data-stamp="PAN" title="パン(カメラを横や縦に動かす)">PAN</button>
+          <button type="button" class="sbtn" data-stamp="FIX" title="フィックス(カメラを動かさない)">FIX</button>
+          <button type="button" class="sbtn" data-stamp="T.U" title="トラックアップ(近づく)">T.U</button>
+          <button type="button" class="sbtn" data-stamp="T.B" title="トラックバック(離れる)">T.B</button>
+          <button type="button" class="sbtn" data-stamp="S.L" title="スライド">S.L</button>
+          <button type="button" class="sbtn" data-stamp="F.I" title="フェードイン">F.I</button>
         </div>
       </div>
 
@@ -1144,15 +1140,6 @@ canvas {
         <div id="art-list"></div>
         <div class="art-check" id="art-check"></div>
         <button class="rbtn" id="art-clear" style="display:none">一覧を消す</button>
-      </div>
-
-      <div class="rail-sep"></div>
-
-      <div class="rail-sec">
-        <div class="rail-title">選んだもの</div>
-        <button class="rbtn" id="btn-edit">文字を直す</button>
-        <button class="rbtn" id="btn-copy" disabled>写しを作る</button>
-        <button class="rbtn danger" id="btn-del" disabled>消す</button>
       </div>
 
       <div class="rail-sep"></div>
@@ -1193,7 +1180,7 @@ canvas {
 
   <!-- 下部ステータスバー -->
   <div id="statusbar">
-    <span id="status-pos">マスをクリックしてそのまま入力できます</span>
+    <span id="status-pos">マスを押してそのまま入力 / 空きマスを縦にドラッグ: 続き線 / Shift+ドラッグ: 囲んで選ぶ</span>
     <span id="status-span"></span>
     <div class="grow"></div>
     <span id="status-hint">コマ番号の境目ドラッグ: 縦に伸ばす / 選択枠右下■ドラッグ: 連続入力 / ホイール: スクロール</span>
@@ -1308,7 +1295,8 @@ const RH_MIN = 16, RH_MAX = 200, RH_ALL_MIN = 18, RH_ALL_MAX = 64;
 const CH = 112;         // 列見出しの高さ(全体を見たときも、見出しの文字が13px以上になる高さ)
 const H1 = 76;          // 頭の欄1段目の高さ(空白を減らすため低くした)
 const GAP = 18;         // ページが複数並ぶときの隙間(今は1ページなので使わない)
-const PER_PAGE = 100;   // 1ページのコマ数
+let PER_PAGE = 100;     // シート全体のコマ数。入れた最後のコマの先に、いつも白い100コマが続く(syncFrames)
+let extraFrames = 0;   // 入力の位置が、いまの長さを超えたときの一時的な延長
 const PAGES = 1;        // 1画面に出すページの数。100コマを1ページとして、上下にスクロールして見る
 const READ_SCALE = 1.2; // ふだんの大きさの目安(1コマが画面で約29px)
 const MEMO_DEFAULT = 72, MEMO_MIN = 72, MEMO_MAX = 500;
@@ -1349,6 +1337,7 @@ function migrate(s) {
   if (!s.rhMap || typeof s.rhMap !== 'object') s.rhMap = {};
   if (!s.memoH) s.memoH = MEMO_DEFAULT;
   if (s.endFrame === undefined) s.endFrame = null;
+  s.spread = 0;   // ページ送りはやめた(下へずっと続く)
   if (!Array.isArray(s.strokes)) s.strokes = [];
   s.strokes = s.strokes.filter(st => st && (st.type !== 'hdr' || st.oy !== undefined));
   return s;
@@ -1359,7 +1348,6 @@ function load() {
 }
 
 let S = migrate(load() || blank());
-let mode = 'select'; // 'select' | 'range'
 let stepFrames = 1;  // 1 | 2 | 3 (コマ打ち自動送り)
 let defaultStyle = { color: '#1F2327', bold: false, circled: false, size: 20 };
 
@@ -1398,16 +1386,46 @@ const memoBar = document.getElementById('memo-bar');
 const spanBadge = document.getElementById('span-badge');
 
 function layout() {
+  syncFrames();
   HH = 6 + H1 + S.memoH;
   bodyY = HH + 8 + CH;
 }
 layout();
 
+/** 台詞・カメラの欄は、入れた文字が欄より長いとき、欄の幅が自動で広がる(狭くはしない。手で広げるのもそのまま) */
+function autoFitTextCols() {
+  let grew = false;
+  S.kinds.forEach((k, c) => {
+    if (k !== 'dl' && k !== 'cam') return;
+    let need = 0;
+    S.strokes.forEach(st => {
+      if (st.type !== 'text' || st.inHeader || st.c !== c || st.vertical) return;
+      const m = Math.max(.2, Math.min(st.frac, 1 - st.frac));   // 文字は、欄の中の位置を中心に置かれる
+      need = Math.max(need, measureFontBox(st).w / (2 * m) + 12);
+    });
+    need = Math.min(need, 1200);
+    if (need > S.cw[c]) { S.cw[c] = Math.ceil(need); grew = true; }
+  });
+  return grew;
+}
+
 function save() {
+  // 幅が広がったとき、「ふつう」(幅に合わせた大きさ)にしていたら、全体が画面に収まるように合わせ直す
+  let wasFit = false;
+  try { const r0 = stage.getBoundingClientRect(); wasFit = Math.abs(view.s - Math.min(2, Math.max(fitScale, r0.width / worldW()))) < 1e-3; } catch (e) {}
+  if (autoFitTextCols()) {
+    try {
+      const r = stage.getBoundingClientRect();
+      fitScale = Math.min(r.height / worldH(), r.width / worldW());
+      if (wasFit) view.s = Math.min(2, Math.max(fitScale, r.width / worldW()));
+      clampView();
+    } catch (e) {}
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
   } catch (e) {}
   const d = new Date();
+  syncFrames();
   document.getElementById('saved').textContent = `✓ 自動保存 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   if (typeof renderArt === 'function' && ART.groups.size > 0) renderArt();   // 絵の番号の「使っている」印を更新
 }
@@ -1612,6 +1630,27 @@ function memoMinH() {
   }, MEMO_MIN);
 }
 
+/** 下へずっと続くシート: 入れた最後のコマの先に、いつも白い100コマが続くように、コマ数を決める */
+/** 入れた最後のコマの番号(文字はそのコマ、続き線は最後のコマ)。lastFrame() は文字の分だけ1大きいため、別に持つ */
+function usedFrames() {
+  return S.strokes.reduce((m, st) => {
+    if (st.type === 'hdr' || st.inHeader) return m;
+    if (st.type === 'range') return Math.max(m, Math.ceil(st.f1 - 1));
+    return Math.max(m, Math.floor(st.f));
+  }, 0);
+}
+function neededFrames() { return (Math.ceil(Math.max(usedFrames(), 1) / 100) + 1) * 100; }
+function syncFrames() {
+  const n = Math.max(neededFrames(), extraFrames);
+  if (n === PER_PAGE) return false;
+  PER_PAGE = n;
+  try {
+    const r = stage.getBoundingClientRect();
+    if (r.width) fitScale = Math.min(r.height / worldH(), r.width / worldW());
+  } catch (e) { /* 起動の途中は、あとで計算される */ }
+  return true;
+}
+
 function lastFrame() {
   return S.strokes.reduce((m, st) => {
     if (st.type === 'hdr' || st.inHeader) return m;
@@ -1622,7 +1661,7 @@ function lastFrame() {
 
 function drawHeader(targetCtx, forExport) {
   const c2 = targetCtx || ctx;
-  const fs = forExport ? 26 : Math.min(px(16), 46);   // 頭の欄の名前: 画面で16px
+  const fs = forExport ? 26 : 16 / READ_SCALE;   // 頭の欄の名前: ふつうの大きさで16px。拡大・縮小に合わせて同じ割合で変わる
   const lw = forExport ? 1.5 : px(1);
   c2.strokeStyle = '#8FA0AA';
   c2.lineWidth = lw;
@@ -1651,7 +1690,7 @@ function drawHeader(targetCtx, forExport) {
 
     if (c.name === 'タイム') {
       const n = S.endFrame || lastFrame();
-      const big = forExport ? 32 : Math.min(px(20), 56);   // タイム: 画面で20px
+      const big = forExport ? 32 : 20 / READ_SCALE;   // タイム: ふつうの大きさで20px(拡大・縮小に合わせる)
       c2.font = `700 ${big}px "BIZ UDPGothic", "Meiryo", sans-serif`;
       c2.fillStyle = S.endFrame ? '#B3362F' : '#1F2327';
       c2.fillText(formatSecFrame(n), c.x + fs * .5, c.y + c.h - big * .25);
@@ -1670,7 +1709,7 @@ function drawHeader(targetCtx, forExport) {
     c2.lineWidth = px(1);
     c2.fillRect(m.x, m.y, m.w, m.h);
     c2.strokeRect(m.x, m.y, m.w, m.h);
-    const gs = Math.min(px(14), m.h * .58);
+    const gs = Math.min(px(14), m.h * .58);   // 操作ボタンの文字は、画面で一定
     c2.fillStyle = '#1B60A2';
     c2.font = `700 ${gs}px "BIZ UDPGothic", "Meiryo", sans-serif`;
     c2.textAlign = 'center';
@@ -1711,11 +1750,15 @@ function resize() {
   }
 }
 
-/** 「全体」: 100コマ全体が一度に見える大きさにする(小さくなる) */
+/** 「全体」: 入れたコマ(少なくとも1秒分)が、一度に見える大きさにする。コマが少ないほど、文字は大きくなる */
 function fitAll() {
   const r = stage.getBoundingClientRect();
-  fitScale = Math.min(r.height / worldH(), r.width / worldW());
-  view.s = fitScale;
+  const used = Math.max(usedFrames() + 2, 24);
+  let h = bodyY + 14;
+  for (let f = 1; f <= used; f++) h += rowH(f);
+  const hardFit = Math.min(r.height / worldH(), r.width / worldW());
+  fitScale = hardFit;
+  view.s = Math.min(2, Math.max(hardFit, Math.min(r.height / h, r.width / worldW())));
   view.tx = 0;
   view.ty = 0;   // ページの上から見せる
   clampView();
@@ -1775,10 +1818,12 @@ function draw() {
   drawHeader(ctx, false);
   drawActiveCell();
 
-  S.strokes.forEach((st, k) => {
+  // 続き線を先に、文字と印をあとに描く(線が文字の上に重ならず、文字が読める)
+  [true, false].forEach(rangesFirst => S.strokes.forEach((st, k) => {
+    if ((st.type === 'range') !== rangesFirst) return;
     if (inline.mode === 'editing' && inline.editIndex === k) return;
     drawStroke(st, selection.includes(k), ctx, false);
-  });
+  }));
 
   if (act && act.kind === 'drawRange' && act.preview) {
     ctx.save();
@@ -1796,9 +1841,8 @@ function draw() {
   if (act && act.kind === 'autofill') drawAutofillPreview();
   if (inline.mode === 'editing') positionInlineOverlay();
 
-  const f0 = firstFrame(0);
-  document.getElementById('pageinfo').textContent = `${f0}〜${f0 + PAGES * PER_PAGE - 1}コマ`;
-  document.getElementById('prev').disabled = S.spread <= 0;
+  const lf = usedFrames();
+  document.getElementById('pageinfo').textContent = lf > 0 ? `${lf}コマまで入力(下へ続く)` : '下へ続きます';
 }
 
 function fitText(c2, t, maxW) {
@@ -1851,7 +1895,7 @@ function drawPage(i, targetCtx, forExport) {
   c2.textAlign = 'center';
   c2.textBaseline = 'alphabetic';
   c2.fillStyle = '#1F2327';
-  const gfs = forExport ? 22 : Math.min(px(16), CH * .42);   // 欄の名前: 画面で16px
+  const gfs = forExport ? 22 : Math.min(16 / READ_SCALE, CH * .42);   // 欄の名前: ふつうの大きさで16px(拡大・縮小に合わせる)
   c2.font = `700 ${gfs}px "BIZ UDPGothic", "Meiryo", sans-serif`;
   groups().forEach(([k, a, b]) => {
     const plus = (!forExport && ADDABLE.includes(k)) ? plusSize() + p(4) : 0;
@@ -1861,7 +1905,7 @@ function drawPage(i, targetCtx, forExport) {
   });
 
   // 列記号 (A〜Z / カスタム名)
-  const lfs = forExport ? 18 : Math.min(px(16), CH * .34);   // 列記号 A〜Z: 画面で16px(全体を見たときは13px以上)
+  const lfs = forExport ? 18 : Math.min(16 / READ_SCALE, CH * .34);   // 列記号 A〜Z: ふつうの大きさで16px(拡大・縮小に合わせる)
   c2.font = `700 ${lfs}px "BIZ UDPGothic", "Meiryo", sans-serif`;
   S.kinds.forEach((k, c) => {
     const n = colName(c);
@@ -1893,10 +1937,10 @@ function drawPage(i, targetCtx, forExport) {
   // 横罫線・コマ番号・24コマごとの秒数ラベル・行高リサイズつまみ
   const avgRh = S.rhDefault || RH_DEFAULT;
   const rowPx = forExport ? avgRh : avgRh * view.s;
-  const fpx = forExport ? 15 : Math.max(13, Math.min(18, rowPx * .64));   // コマ番号: 画面で13〜18px
-  const step = forExport ? 1 : ([1, 2, 6, 12, 24].find(n => n * rowPx >= fpx * 1.25) || 24);
-  const ffs = forExport ? 15 : px(fpx);
-  const secFs = forExport ? 12 : px(12);   // 秒数: 画面で12px。行が狭い全体表示では出さない
+  const ffs = forExport ? 15 : Math.min(15, avgRh * .64);   // コマ番号: ふつうの大きさで約18px。拡大・縮小に合わせて同じ割合で変わる
+  const fpx = forExport ? 15 : ffs * view.s;                // 画面での大きさ(px)
+  const step = forExport ? 1 : ([1, 2, 6, 12, 24].find(n => n * rowPx >= Math.max(fpx, 11) * 1.25) || 24);   // 小さすぎるときは、番号を間引く
+  const secFs = forExport ? 12 : 12 / READ_SCALE;   // 秒数: ふつうの大きさで12px(拡大・縮小に合わせる)。行が狭いときは出さない
 
   for (let k = 0; k <= PER_PAGE; k++) {
     const f = f0 + k, y = ys[k];
@@ -1982,7 +2026,7 @@ function drawPage(i, targetCtx, forExport) {
     c2.lineTo(x0 + W, ey + 2.5);
     c2.stroke();
 
-    const efs = forExport ? 15 : Math.min(px(13), 24);
+    const efs = forExport ? 15 : 13 / READ_SCALE;
     c2.fillStyle = '#B3362F';
     c2.font = `700 ${efs}px "BIZ UDPGothic", "Meiryo", sans-serif`;
     c2.textAlign = 'right';
@@ -1995,7 +2039,7 @@ function drawPage(i, targetCtx, forExport) {
 
 /** オートフィル対象（文字が入ったシート本文の単一セル）と右下■ハンドル位置を返す */
 function fillHandleInfo() {
-  if (mode !== 'select' || inline.mode === 'editing') return null;
+  if (inline.mode === 'editing') return null;
   let c, f, srcIdx = -1;
   if (selection.length === 1 && S.strokes[selection[0]] && S.strokes[selection[0]].type === 'text' && !S.strokes[selection[0]].inHeader) {
     srcIdx = selection[0];
@@ -2082,8 +2126,8 @@ function drawFontText(st, sel, targetCtx, forExport) {
   const pos = centerOf(st);
   if (!pos) return;
   const [cx, cy] = pos;
-  // 横書きの文字と印は、全体を見たときも画面で11px以上で描く(縦書きの台詞は行の長さを保つため、そのまま)
-  const size = (st.vertical || forExport) ? (st.size || 20) : Math.max(st.size || 20, px(11));
+  // 文字と印は、拡大・縮小に合わせて、マスと同じ割合で大きさが変わる(位置の関係が分かるように)
+  const size = (st.vertical || forExport) ? (st.size || 20) : (st.size || 20);
   const weight = st.bold ? '700' : '400';
   const lines = (st.text || '').split('\n');
   const col = st.color || '#1F2327';
@@ -2159,6 +2203,14 @@ function drawFontText(st, sel, targetCtx, forExport) {
   c2.fillStyle = col;
   lines.forEach((line, idx) => {
     const y = cy - totalH / 2 + lineH / 2 + idx * lineH;
+    if (!forExport) {   // 続き線の上に重なっても読めるように、白い縁取りを付ける(線が文字のところで途切れて見える)
+      c2.save();
+      c2.lineJoin = 'round';
+      c2.lineWidth = Math.max(size * .32, px(4));
+      c2.strokeStyle = 'rgba(255,255,255,.95)';
+      c2.strokeText(line, cx, y);
+      c2.restore();
+    }
     c2.fillText(line, cx, y);
   });
 
@@ -2252,6 +2304,28 @@ function drawRange(st, sel, targetCtx, forExport) {
       c2.fill();
     });
   }
+
+  // 引いている間と、選んでいる間は、始点(上)と終点(下)のコマ番号を旗で出す
+  if (!forExport && sel) {
+    drawRangeTag(c2, `始 ${st.f0}コマ`, g.x, g.y0, -1);
+    drawRangeTag(c2, `終 ${Math.ceil(st.f1 - 1)}コマ`, g.x, g.y1, 1);
+  }
+}
+
+/** 続き線の端の旗。画面で一定の大きさ(操作の目印なので、拡大・縮小では変えない)。dir: -1=線の上、1=線の下 */
+function drawRangeTag(c2, text, x, y, dir) {
+  const fs = px(14), padX = px(6), h = fs * 1.55;
+  c2.save();
+  c2.font = `700 ${fs}px "BIZ UDPGothic", "Meiryo", sans-serif`;
+  const w = c2.measureText(text).width + padX * 2;
+  const top = dir < 0 ? y - px(6) - h : y + px(6);
+  c2.fillStyle = '#1B60A2';
+  c2.fillRect(x - w / 2, top, w, h);
+  c2.fillStyle = '#FFFFFF';
+  c2.textAlign = 'center';
+  c2.textBaseline = 'alphabetic';
+  c2.fillText(text, x, top + h / 2 + fs * .36);
+  c2.restore();
 }
 
 /* =====================================================================
@@ -2459,7 +2533,7 @@ function armInlineInput() {
   if (isAnyModalOpen()) return;
 
   const target = resolveTargetCell();
-  if (!target || mode !== 'select') {
+  if (!target) {
     disarmInlineInput();
     return;
   }
@@ -2768,19 +2842,9 @@ function advanceCell(cell, dir, amount) {
   let c = cell.c;
   if (dir === 'down') {
     f += amount;
-    const maxVis = firstFrame(PAGES - 1) + PER_PAGE - 0.5;
-    if (f > maxVis) {
-      S.spread += 1;
-      save();
-      toast(`次のページ（${firstFrame(0)}〜${firstFrame(0) + PAGES * PER_PAGE - 1}コマ）へ進みました`, 2200);
-    }
+    if (f > PER_PAGE - 0.5) { extraFrames = Math.ceil((f + 1) / 100) * 100; syncFrames(); }   // 下へ続く
   } else if (dir === 'up') {
     f = Math.max(1.5, f - amount);
-    const minVis = firstFrame(0) + 0.5;
-    if (f < minVis && S.spread > 0) {
-      S.spread = Math.max(0, S.spread - 1);
-      save();
-    }
   } else if (dir === 'right') {
     c = Math.min(S.cw.length - 1, c + 1);
   } else if (dir === 'left') {
@@ -3062,8 +3126,6 @@ function updateToolbar() {
   const texts = selected.filter(st => st.type === 'text');
   const hasSel = selected.length > 0;
 
-  document.getElementById('btn-copy').disabled = !hasSel;
-  document.getElementById('btn-del').disabled = !hasSel && !(activeCell && findTextInCell(activeCell) >= 0);
 
   const ref = (inline.mode === 'editing' && inline.style) || texts[0] || selected[0] || defaultStyle;
   const curColor = ref.color || '#1F2327';
@@ -3168,7 +3230,7 @@ function updateHover(wx, wy) {
   } else if (newHover) {
     posEl.innerHTML = `いまの場所: <b>${esc(colFullLabel(newHover.c))} / ${newHover.f}コマ</b>`;
   } else {
-    posEl.textContent = 'マスをクリックしてそのまま入力できます';
+    posEl.textContent = 'マスを押してそのまま入力 / 空きマスを縦にドラッグ: 続き線 / Shift+ドラッグ: 囲んで選ぶ';
   }
 
   // カーソル変更
@@ -3182,8 +3244,6 @@ function updateHover(wx, wy) {
     cv.style.cursor = 'pointer';
   } else if (findRangeEndAt(wx, wy)) {
     cv.style.cursor = 'ns-resize';
-  } else if (mode === 'range') {
-    cv.style.cursor = 'crosshair';
   } else if ((selection.length && selBox() && pointIn(selBox(), wx, wy)) || findItemAt(wx, wy) >= 0) {
     cv.style.cursor = 'move';
   } else if (newHover && newHover.c === 0) {
@@ -3264,25 +3324,7 @@ cv.addEventListener('pointerdown', (e) => {
     return;
   }
 
-  // 5. 続き線を引くモード
-  if (mode === 'range') {
-    if (h && h.inBody && h.c !== 0) {
-      const f0 = Math.floor(h.frame);
-      const frac = Math.min(.92, Math.max(.08, h.frac));
-      act = {
-        kind: 'drawRange',
-        c: h.c,
-        frac,
-        startF: f0,
-        page: h.i,
-        preview: { type: 'range', color: defaultStyle.color, c: h.c, frac, f0, f1: f0 + 1 }
-      };
-      draw();
-    }
-    return;
-  }
-
-  // 6. 選ぶ・入力モード
+  // 5. 選ぶ・入力(空きマスを縦にドラッグすると、続き線になる)
   const hitIdx = findItemAt(wx, wy);
   if (hitIdx >= 0) {
     activeCell = null;
@@ -3322,7 +3364,8 @@ cv.addEventListener('pointerdown', (e) => {
     activeCell = null;
   }
 
-  act = { kind: 'lasso', x0: wx, y0: wy, x1: wx, y1: wy, moved: false };
+  const rf = (h && h.inBody && h.c !== 0 && !e.shiftKey) ? { c: h.c, frac: Math.min(.92, Math.max(.08, h.frac)), startF: Math.floor(h.frame), page: h.i } : null;
+  act = { kind: 'lasso', x0: wx, y0: wy, x1: wx, y1: wy, moved: false, rangeFrom: rf };
   updateToolbar();
   draw();
 });
@@ -3351,6 +3394,20 @@ cv.addEventListener('pointermove', (e) => {
       if (Math.hypot(act.x1 - act.x0, act.y1 - act.y0) * view.s > 6) {
         act.moved = true;
         activeCell = null;
+      }
+      // 空きマスから、同じ列の中を縦に、別のコマまでドラッグしたら、続き線を引く(切り替えのボタンは要らない)
+      if (act.moved && act.rangeFrom) {
+        const rf = act.rangeFrom, colL = pageX(rf.page) + colX(rf.c);
+        const hh = hit(wx, wy), curF = hh ? Math.floor(hh.frame) : rf.startF;
+        const vertical = Math.abs(act.y1 - act.y0) > Math.abs(act.x1 - act.x0) * 1.2 && wx >= colL && wx <= colL + S.cw[rf.c];
+        if (vertical && curF !== rf.startF) {
+          act = { kind: 'drawRange', c: rf.c, frac: 0.5, startF: rf.startF, page: rf.page,
+                  preview: { type: 'range', color: defaultStyle.color, c: rf.c, frac: 0.5, f0: Math.min(rf.startF, curF), f1: Math.max(rf.startF, curF) + 1 } };
+          showSpanBadge(sx + 14, sy + 14, `${act.preview.f0}〜${act.preview.f1 - 1}コマ  ${formatSecFrame(act.preview.f1 - act.preview.f0)}`);
+          draw();
+          break;
+        }
+        if (!vertical) act.rangeFrom = null;   // 横や斜めなら、囲んで選ぶ
       }
       // 囲んでいる間のリアルタイム尺バッジ（可変行高対応）
       if (act.moved) {
@@ -3387,7 +3444,7 @@ cv.addEventListener('pointermove', (e) => {
         act.preview.f0 = Math.min(act.startF, curF);
         act.preview.f1 = Math.max(act.startF, curF) + 1;
         const cnt = act.preview.f1 - act.preview.f0;
-        showSpanBadge(sx + 14, sy + 14, formatSecFrame(cnt));
+        showSpanBadge(sx + 14, sy + 14, `${act.preview.f0}〜${act.preview.f1 - 1}コマ  ${formatSecFrame(cnt)}`);
         draw();
       }
       break;
@@ -3648,7 +3705,6 @@ cv.addEventListener('dblclick', (e) => {
     return;
   }
 
-  if (mode !== 'select') return;
 
   const hitIdx = findItemAt(wx, wy);
   if (hitIdx >= 0 && S.strokes[hitIdx].type === 'text') {
@@ -4120,19 +4176,6 @@ function deleteSelection() {
   armInlineInput();
 }
 
-function flip(d) {
-  if (inline.mode === 'editing') commitInlineEdit('none', false);
-  if (S.spread + d < 0) { toast('これより前のコマはありません'); return; }
-  S.spread += d;
-  selection = [];
-  activeCell = null;
-  disarmInlineInput();
-  save();
-  updateToolbar();
-  view.ty = 0;   // めくったら、そのページの上から見る
-  clampView();
-  draw();
-}
 
 /* =====================================================================
    14. カット保存・開く・高解像度PNG画像書き出し・印刷
@@ -5378,21 +5421,28 @@ function importXdtsText(rawText, fileName, opts = IO.import.xdts) {
 
 /** 1ページ(100コマ)全体を高解像度オフスクリーンキャンバスへ描画 */
 function renderSheetToCanvas() {
-  const scale = 1.6;
-  const w = Math.ceil(worldW());
-  const h = Math.ceil(worldH());
-  const off = document.createElement('canvas');
-  off.width = Math.round(w * scale);
-  off.height = Math.round(h * scale);
-  const octx = off.getContext('2d');
-  octx.scale(scale, scale);
-  octx.fillStyle = '#FFFFFF';
-  octx.fillRect(0, 0, w, h);
+  // 画像・印刷には、入れたコマまで(100コマ単位)を出す。下に続く白いコマは含めない
+  const keep = PER_PAGE;
+  PER_PAGE = Math.max(100, Math.ceil(usedFrames() / 100) * 100);
+  try {
+    const w = Math.ceil(worldW());
+    const h = Math.ceil(worldH());
+    const scale = Math.min(1.6, 16000 / h);   // 画像が大きすぎて書き出せない(ブラウザの上限)ときは、小さくする
+    const off = document.createElement('canvas');
+    off.width = Math.round(w * scale);
+    off.height = Math.round(h * scale);
+    const octx = off.getContext('2d');
+    octx.scale(scale, scale);
+    octx.fillStyle = '#FFFFFF';
+    octx.fillRect(0, 0, w, h);
 
-  for (let i = 0; i < PAGES; i++) drawPage(i, octx, true);
-  drawHeader(octx, true);
-  S.strokes.forEach(st => drawStroke(st, false, octx, true));
-  return off;
+    for (let i = 0; i < PAGES; i++) drawPage(i, octx, true);
+    drawHeader(octx, true);
+    S.strokes.forEach(st => drawStroke(st, false, octx, true));
+    return off;
+  } finally {
+    PER_PAGE = keep;
+  }
 }
 
 function exportPng() {
@@ -5435,23 +5485,6 @@ document.querySelectorAll('[data-step]').forEach(btn => {
   });
 });
 
-// 道具切替
-document.querySelectorAll('[data-mode]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (inline.mode === 'editing') commitInlineEdit('none', false);
-    mode = btn.dataset.mode;
-    document.querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === btn));
-    if (mode === 'range') {
-      selection = [];
-      activeCell = null;
-      disarmInlineInput();
-      toast('列の上で縦にドラッグすると続き線を引けます', 2800);
-    }
-    updateToolbar();
-    draw();
-  });
-});
-
 // ワンクリック印
 document.querySelectorAll('.sbtn[data-stamp]').forEach(btn => {
   btn.addEventListener('click', () => placeStamp(btn.dataset.stamp));
@@ -5468,20 +5501,6 @@ on('fmt-bold', () => applyFormat(st => { st.bold = !st.bold; }, true, '太字の
 on('fmt-circle', () => applyFormat(st => { st.circled = !st.circled; }, true, '○囲みの変更'));
 on('fmt-up', () => applyFormat(st => { st.size = Math.min(48, (st.size || 20) + 2); }, true, '文字を大きく'));
 on('fmt-down', () => applyFormat(st => { st.size = Math.max(12, (st.size || 20) - 2); }, true, '文字を小さく'));
-
-// 選んだものの操作
-on('btn-edit', () => {
-  if (inline.mode === 'editing') return;
-  const target = resolveTargetCell();
-  if (target) {
-    startInlineEdit();
-  } else {
-    activeCell = { inHeader: false, c: 1, f: firstFrame(0) + 0.5, frac: 0.5 };
-    startInlineEdit({ cell: activeCell });
-  }
-});
-on('btn-copy', duplicateSelection);
-on('btn-del', deleteSelection);
 
 // 戻す・やり直す（操作名を分かりやすく表示）
 function doUndo() {
@@ -5522,8 +5541,6 @@ on('zin', () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width 
 on('zout', () => { const r = stage.getBoundingClientRect(); zoomAt(1 / 1.25, r.width / 2, r.height / 2); });
 on('fit', fitAll);
 on('normal', fitWidth);
-on('prev', () => flip(-1));
-on('next', () => flip(1));
 
 // 全コマの縦幅（行の高さ）一括変更
 function changeAllRowHeight(nextDef, clearCustom) {
