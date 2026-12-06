@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>timesheet 試作(ペンで書く)</title>
+<!--
+  動く試作(要件を確かめるため。本番のコードではない)。
+  確かめること: ペンの書き心地、2本の指での拡大・縮小、端からめくる、列の幅、選んで動かす、コマの足し引き、範囲。
+  データはこの端末のブラウザの中だけに残す(localStorage)。外へは何も送らない。
+  線は「どの列の、どのあたりか」と「中心からのずれ(px)」で持つ。列の幅を変えても、線は書いたマスから出ず、大きさも変わらない(要件 F-14)。
+-->
+<style>
+@font-face{font-family:"BIZ UDPGothic";src:url("fonts/biz-udp-gothic-regular.ttf")}
+@font-face{font-family:"BIZ UDPGothic";src:url("fonts/biz-udp-gothic-bold.ttf");font-weight:700}
+:root{--bg:#E2E4E0;--surface:#FBFBF9;--line:#CDD3D6;--line2:#808A93;--text:#2A2D31;--text2:#4E545B;--accent:#1E66A8;--accentBg:#E3EDF7;--danger:#B3362F}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"BIZ UDPGothic",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+#top{height:56px;display:flex;align-items:center;gap:12px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--line2)}
+#top b{font-size:16px} #saved{font-size:13px;color:var(--text2)} .grow{flex:1}
+.btn{height:44px;min-width:48px;padding:0 14px;border:1px solid var(--line2);border-radius:2px;background:var(--surface);font:inherit;font-size:15px;font-weight:700;color:var(--text);touch-action:manipulation}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.danger{color:var(--danger)}
+#main{position:absolute;top:56px;left:0;right:0;bottom:0;display:flex}
+#rail{width:84px;background:var(--surface);border-right:1px solid var(--line2);display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0}
+.tool{width:66px;height:58px;border:1px solid transparent;border-radius:2px;background:none;font:inherit;font-size:12px;color:var(--text2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;touch-action:manipulation}
+.tool.on{background:var(--accentBg);border-color:var(--accent);color:var(--accent);font-weight:700}
+.dot{width:22px;height:22px;border-radius:50%}
+#stage{position:relative;flex:1;overflow:hidden}
+canvas{position:absolute;inset:0;touch-action:none}
+.edge{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:190px;background:var(--surface);border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;font-size:14px;font-weight:700;color:var(--text2);z-index:3;touch-action:manipulation}
+#prev{left:0;border-left:0} #next{right:0;border-right:0}
+.pop{position:absolute;z-index:5;display:none;gap:6px}
+#toast{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 16px;font-size:15px;border-radius:2px;display:none;z-index:9}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="top"><b>timesheet</b><span style="font-size:12px;color:var(--text2)">試作</span>
+  <span id="saved"></span><div class="grow"></div>
+  <span id="pageinfo" style="font-size:14px;color:var(--text2)"></span>
+  <button class="btn" id="reset">白紙に戻す</button>
+  <button class="btn primary" id="pass">動画 佐藤さんへ渡す ›</button></div>
+<div id="main">
+  <div id="rail">
+    <button class="tool on" data-tool="ink" data-color="#33363B"><span class="dot" style="background:#33363B"></span>黒</button>
+    <button class="tool" data-tool="ink" data-color="#C0392B"><span class="dot" style="background:#C0392B"></span>赤</button>
+    <button class="tool" data-tool="ink" data-color="#1E5FA8"><span class="dot" style="background:#1E5FA8"></span>青</button>
+    <button class="tool" data-tool="eraser">✕<span>消しゴム</span></button>
+    <button class="tool" data-tool="select">⬚<span>選ぶ</span></button>
+    <button class="tool" id="undo">↶<span>戻す</span></button>
+    <button class="tool" id="redo">↷<span>やり直す</span></button>
+    <div class="grow"></div>
+    <button class="tool" id="zin">＋<span>大きく</span></button>
+    <button class="tool" id="zout">－<span>小さく</span></button>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div class="edge" id="prev">‹ 前の100コマ</div>
+    <div class="edge" id="next">次の100コマ ›</div>
+    <div class="pop" id="selpop"><button class="btn" id="copy">写す</button><button class="btn danger" id="del">消す</button><button class="btn" id="cancel">やめる</button></div>
+    <div class="pop" id="framepop" style="flex-direction:column"><button class="btn" id="fadd">＋ この上に1コマ足す</button><button class="btn danger" id="fdel">このコマを抜く</button></div>
+    <div id="toast"></div>
+  </div>
+</div>
+<script>
+'use strict';
+// ---------- 並び(様式) ----------
+const KINDS = ['fr', ...Array(6).fill('act'), 'dl', ...Array(8).fill('cel'), 'cam'];
+const NAMES = ['コマ', ...'ABCDEF', '台詞', ...'ABCDEFGH', 'カメラ'];
+const DEFAULT_W = [44, ...Array(6).fill(40), 318, ...Array(8).fill(40), 338];
+const RH = 24, CH = 28, HH = 64, GAP = 16, PAD = 44, PER_PAGE = 100;  // 1コマの高さ、列見出し、頭の欄、2ページの間、左右の余白、1ページのコマ数
+const DL = 7, CAM = 16;  // 台詞とカメラの列の番号
+
+// ---------- 状態 ----------
+const KEY = 'timesheet-proto-v1';
+let S = load() || {strokes: [], cw: DEFAULT_W.slice(), spread: 0};
+let tool = 'ink', color = '#33363B';
+let undoStack = [], redoStack = [];
+let view = {s: 1, tx: 0, ty: 0};  // 画面 = 世界 × s + t
+let selection = [];               // 選んだ線の添字
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+
+function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(S));
+  const d = new Date();
+  document.getElementById('saved').textContent = `✓ 自動で残しました ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function snapshot() { undoStack.push(JSON.stringify(S)); if (undoStack.length > 100) undoStack.shift(); redoStack = []; }
+
+// ---------- 形(世界の座標) ----------
+const pageW = () => S.cw.reduce((a, b) => a + b, 0);
+const colX = (c) => S.cw.slice(0, c).reduce((a, b) => a + b, 0);
+const pageX = (i) => PAD + i * (pageW() + GAP);
+const bodyY = HH + 8 + CH;                       // 1コマ目の上の端
+const firstFrame = (i) => (S.spread + i) * PER_PAGE + 1;
+function frameTop(f) {                           // 世界の y。表示していないページなら null
+  for (let i = 0; i < 2; i++) { const f0 = firstFrame(i); if (f >= f0 && f < f0 + PER_PAGE) return {i, y: bodyY + (f - f0) * RH}; }
+  return null;
+}
+function hit(wx, wy) {                           // 世界の点がどのページ・列・コマか
+  for (let i = 0; i < 2; i++) {
+    const x0 = pageX(i);
+    if (wx < x0 || wx > x0 + pageW()) continue;
+    let c = 0, x = x0;
+    while (c < S.cw.length - 1 && wx > x + S.cw[c]) { x += S.cw[c]; c++; }
+    const inHeader = wy < bodyY;
+    const frame = firstFrame(i) + (wy - bodyY) / RH;  // 小数のコマ
+    return {i, c, frac: (wx - x) / S.cw[c], frame, inHeader, colLeft: x};
+  }
+  return null;
+}
+
+// ---------- 画面の大きさと、はじめの倍率(200コマが縦に入り、横も使い切る) ----------
+let fitScale = 1;
+function resize() {
+  const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const worldH = bodyY + PER_PAGE * RH + 8;
+  fitScale = r.height / worldH;
+  // 横が余るなら、台詞とカメラを広げて使い切る(まだ書いていない白紙のときだけ)
+  const wantPageW = (r.width / fitScale - 2 * PAD - GAP) / 2;
+  if (S.strokes.length === 0 && wantPageW > pageW()) {
+    const extra = wantPageW - pageW();
+    S.cw[DL] += extra / 2; S.cw[CAM] += extra / 2;
+  }
+  view = {s: fitScale, tx: 0, ty: 0};
+  draw();
+}
+
+// ---------- 描く ----------
+function W2S(x, y) { return [x * view.s + view.tx, y * view.s + view.ty]; }
+function S2W(x, y) { return [(x - view.tx) / view.s, (y - view.ty) / view.s]; }
+function strokeWorld(st) {                        // 線を世界の点の並びに直す(マスの位置の割合 + 中心からのずれ)
+  const ft = frameTop(Math.floor(st.f)); if (!ft) return null;
+  const cx = pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c];
+  const cy = ft.y + (st.f - Math.floor(st.f)) * RH;
+  return st.pts.map(p => [cx + p[0], cy + p[1], p[2]]);
+}
+function draw() {
+  const r = stage.getBoundingClientRect();
+  ctx.save(); ctx.clearRect(0, 0, r.width, r.height);
+  ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s);
+  for (let i = 0; i < 2; i++) drawPage(i);
+  drawHeader();
+  S.strokes.forEach((st, k) => drawStroke(st, selection.includes(k)));
+  ctx.restore();
+  const f0 = firstFrame(0);
+  document.getElementById('pageinfo').textContent = `${f0}〜${f0 + 199}コマ`;
+  document.getElementById('prev').style.opacity = S.spread > 0 ? 1 : .35;
+}
+function drawHeader() {
+  const w = pageX(1) + pageW() - PAD;
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#8FA0AA'; ctx.lineWidth = 1;
+  const cells = [['タイトル', .3], ['話', .1], ['カット', .14], ['タイム', .16], ['原画', .3]];
+  let x = PAD;
+  cells.forEach(([lab, k]) => {
+    const cw = w * k; ctx.fillRect(x, 4, cw, HH - 4); ctx.strokeRect(x, 4, cw, HH - 4);
+    ctx.fillStyle = '#58606A'; ctx.font = '13px "BIZ UDPGothic"'; ctx.fillText(lab, x + 8, 22);
+    if (lab === 'タイム') { const n = lastFrame(); ctx.font = '22px "BIZ UDPGothic"'; ctx.fillStyle = '#2A2D31'; ctx.fillText(`${Math.floor(n / 24)}+${n % 24}(${n}コマ)`, x + 12, 52); }
+    ctx.fillStyle = '#fff'; x += cw;
+  });
+}
+function lastFrame() { return S.strokes.reduce((m, st) => Math.max(m, Math.ceil(st.type === 'range' ? st.f1 : st.f + 0.01)), 0); }
+function drawPage(i) {
+  const x0 = pageX(i), W = pageW(), f0 = firstFrame(i);
+  ctx.fillStyle = '#fff'; ctx.fillRect(x0, HH + 8, W, CH + PER_PAGE * RH);
+  ctx.font = '700 14px "BIZ UDPGothic"'; ctx.fillStyle = '#2A2D31'; ctx.textAlign = 'center';
+  const groups = [['コマ', 0, 1], ['アクション(原画)', 1, 7], ['台詞', 7, 8], ['セル(動画)', 8, 16], ['カメラ', 16, 17]];
+  groups.forEach(([n, a, b]) => ctx.fillText(n, x0 + (colX(a) + colX(b)) / 2, HH + 8 + 13));
+  ctx.font = '12px "BIZ UDPGothic"'; ctx.fillStyle = '#58606A';
+  NAMES.forEach((n, c) => { if (KINDS[c] === 'act' || KINDS[c] === 'cel') ctx.fillText(n, x0 + colX(c) + S.cw[c] / 2, HH + 8 + 25); });
+  for (let k = 0; k <= PER_PAGE; k++) {           // 横の罫: 6コマごとに太く、24コマ(1秒)ごとにもっと太く
+    const f = f0 + k, y = bodyY + k * RH;
+    ctx.strokeStyle = (f - 1) % 24 === 0 ? '#2A2D31' : ((f - 1) % 6 === 0 ? '#8FA0AA' : '#CFD8DD');
+    ctx.lineWidth = (f - 1) % 24 === 0 ? 2.4 : ((f - 1) % 6 === 0 ? 1.2 : .7);
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + W, y); ctx.stroke();
+    if (k < PER_PAGE && (f % 2 === 1)) { ctx.textAlign = 'right'; ctx.fillStyle = '#58606A'; ctx.font = '12px "BIZ UDPGothic"'; ctx.fillText(f, x0 + S.cw[0] - 5, y + 17); }
+  }
+  for (let c = 0; c <= S.cw.length; c++) {        // 縦の罫。欄の切れ目は太く、見出しの境目につまみ
+    const x = x0 + colX(c), bold = c === 0 || c === S.cw.length || KINDS[c] !== KINDS[c - 1];
+    ctx.strokeStyle = bold ? '#8FA0AA' : '#CFD8DD'; ctx.lineWidth = bold ? 1.4 : .7;
+    ctx.beginPath(); ctx.moveTo(x, bold ? HH + 8 : bodyY - 14); ctx.lineTo(x, bodyY + PER_PAGE * RH); ctx.stroke();
+    if (c > 0 && c < S.cw.length) { ctx.fillStyle = '#1E66A8'; ctx.globalAlpha = .55; ctx.fillRect(x - 3, HH + 10, 6, CH - 4); ctx.globalAlpha = 1; }
+  }
+  ctx.textAlign = 'left';
+}
+function drawStroke(st, sel) {
+  if (st.type === 'range') return drawRange(st, sel);
+  const pts = strokeWorld(st); if (!pts || pts.length < 1) return;
+  ctx.strokeStyle = sel ? '#1E66A8' : st.color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let k = 1; k < pts.length; k++) {
+    ctx.lineWidth = 0.8 + 2.2 * (pts[k][2] || .5);  // 筆圧で太さを変える
+    ctx.beginPath(); ctx.moveTo(pts[k - 1][0], pts[k - 1][1]); ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+  }
+  if (pts.length === 1) { ctx.fillStyle = st.color; ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], 1.5, 0, 7); ctx.fill(); }
+}
+function rangeGeom(st) {                          // 範囲の線の、上と下の端(表示中のページにある部分だけ)
+  const a = frameTop(st.f0), b = frameTop(st.f1 - 1);
+  if (!a || !b || a.i !== b.i) return null;
+  const x = pageX(a.i) + colX(st.c) + st.frac * S.cw[st.c];
+  return {x, y0: a.y + 2, y1: b.y + RH - 2};
+}
+function drawRange(st, sel) {
+  const g = rangeGeom(st); if (!g) return;
+  ctx.strokeStyle = st.color; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(g.x, g.y0); ctx.lineTo(g.x, g.y1);
+  ctx.moveTo(g.x - 7, g.y0); ctx.lineTo(g.x + 7, g.y0); ctx.moveTo(g.x - 7, g.y1); ctx.lineTo(g.x + 7, g.y1); ctx.stroke();
+  ctx.fillStyle = '#1E66A8';
+  [g.y0, g.y1].forEach(y => { ctx.beginPath(); ctx.arc(g.x, y, 7, 0, 7); ctx.fill(); });
+}
+
+// ---------- 線をマスにひも付ける ----------
+function anchorStroke(worldPts, col) {           // 中心のマスを決め、中心からのずれで持つ
+  const n = worldPts.length, cx = worldPts.reduce((a, p) => a + p[0], 0) / n, cy = worldPts.reduce((a, p) => a + p[1], 0) / n;
+  const h = hit(cx, cy); if (!h || h.inHeader) return null;
+  return {type: 'ink', color: col, c: h.c, frac: Math.min(.98, Math.max(.02, h.frac)), f: h.frame,
+          pts: worldPts.map(p => [p[0] - cx, p[1] - cy, p[2]])};
+}
+
+// TODO(human): 台詞とカメラの欄に引いた線を「範囲」にするかどうかを決める
+function isRangeStroke(worldPts, c) {
+  return false;
+}
+
+function makeRange(worldPts, c, col) {
+  const ys = worldPts.map(p => p[1]), xs = worldPts.map(p => p[0]);
+  const top = hit(xs[0], Math.min(...ys)), bot = hit(xs[0], Math.max(...ys));
+  if (!top || !bot || top.i !== bot.i) return null;
+  const f0 = Math.round(top.frame), f1 = Math.max(f0 + 1, Math.round(bot.frame));  // コマの区切りにそろえる
+  const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return {type: 'range', color: col, c, frac: (cx - top.colLeft) / S.cw[c], f0, f1};
+}
+
+// ---------- 列の幅(書き込みより狭くしない) ----------
+function minWidth(c) {
+  let m = 24;
+  S.strokes.forEach(st => {
+    if (st.type !== 'ink' || st.c !== c) return;
+    const lo = Math.min(...st.pts.map(p => p[0])), hi = Math.max(...st.pts.map(p => p[0]));
+    if (lo < 0) m = Math.max(m, -lo / st.frac + 2);
+    if (hi > 0) m = Math.max(m, hi / (1 - st.frac) + 2);
+  });
+  return m;
+}
+
+// ---------- 入力(ペン・指・マウス) ----------
+const touches = new Map();
+let act = null;   // 今の操作 {kind, ...}
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.display = 'none', 1600); }
+function hidePops() { document.getElementById('selpop').style.display = 'none'; document.getElementById('framepop').style.display = 'none'; }
+
+cv.addEventListener('pointerdown', (e) => {
+  cv.setPointerCapture(e.pointerId);
+  const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (e.pointerType === 'touch') {                // 指: めくる・動かす・拡大縮小。線は書かない(手のひらで誤って書かない)
+    touches.set(e.pointerId, [sx, sy]);
+    if (touches.size === 1) act = {kind: (sx < 40 || sx > r.width - 40) ? 'edge' : 'pan', x0: sx, y0: sy, tx: view.tx, ty: view.ty};
+    if (touches.size === 2) { const [a, b] = [...touches.values()]; act = {kind: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.s, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tx: view.tx, ty: view.ty}; }
+    return;
+  }
+  hidePops();
+  const [wx, wy] = S2W(sx, sy), h = hit(wx, wy);
+  // 列の境目のつまみ
+  if (h && wy > HH + 8 && wy < bodyY) {
+    const x0 = pageX(h.i);
+    for (let c = 1; c < S.cw.length; c++) {
+      if (Math.abs(wx - (x0 + colX(c))) * view.s < 14) { snapshot(); act = {kind: 'resize', c: c - 1, x0: wx, w0: S.cw[c - 1]}; return; }
+    }
+  }
+  // 範囲の端の丸
+  for (let k = S.strokes.length - 1; k >= 0; k--) {
+    const st = S.strokes[k]; if (st.type !== 'range') continue;
+    const g = rangeGeom(st); if (!g) continue;
+    for (const [end, y] of [['f0', g.y0], ['f1', g.y1]]) if (Math.hypot(wx - g.x, wy - y) * view.s < 18) { snapshot(); act = {kind: 'rangeEnd', k, end}; return; }
+  }
+  // コマ番号の列を押すと、足す・抜くのボタン
+  if (h && h.c === 0 && !h.inHeader) {
+    const f = Math.floor(h.frame), pop = document.getElementById('framepop');
+    pop.style.display = 'flex'; pop.style.left = (sx + 10) + 'px'; pop.style.top = (sy + 10) + 'px'; pop.dataset.f = f; return;
+  }
+  const eraser = tool === 'eraser' || (e.buttons & 32);  // ペンの後ろ(消しゴムの側)
+  if (eraser) { snapshot(); act = {kind: 'erase'}; eraseAt(wx, wy); return; }
+  if (tool === 'select') {
+    const inside = selection.length && selBox() && pointIn(selBox(), wx, wy);
+    if (inside) { snapshot(); act = {kind: 'move', x0: wx, y0: wy}; return; }
+    selection = []; act = {kind: 'lasso', x0: wx, y0: wy, x1: wx, y1: wy}; draw(); return;
+  }
+  act = {kind: 'ink', pts: [[wx, wy, e.pressure || .5]]};
+});
+cv.addEventListener('pointermove', (e) => {
+  const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (e.pointerType === 'touch') {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, [sx, sy]);
+    if (act && act.kind === 'pinch' && touches.size === 2) {
+      const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const s = Math.min(fitScale * 5, Math.max(fitScale * .8, act.s0 * d / act.d0));
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      view.tx = mid[0] - (act.mid[0] - act.tx) * s / act.s0; view.ty = mid[1] - (act.mid[1] - act.ty) * s / act.s0; view.s = s; draw();
+    } else if (act && act.kind === 'pan' && view.s > fitScale * 1.05) {
+      view.tx = act.tx + sx - act.x0; view.ty = act.ty + sy - act.y0; draw();
+    } else if (act && act.kind === 'edge') { act.x1 = sx; }
+    return;
+  }
+  if (!act) return;
+  const [wx, wy] = S2W(sx, sy);
+  if (act.kind === 'ink') {                       // 遅れを減らすため、途中の点もすべて拾い、新しい部分だけを描く
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    ctx.save(); ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s); ctx.strokeStyle = color; ctx.lineCap = 'round';
+    for (const ev of evs) {
+      const [x, y] = S2W(ev.clientX - r.left, ev.clientY - r.top), last = act.pts[act.pts.length - 1];
+      ctx.lineWidth = 0.8 + 2.2 * (ev.pressure || .5);
+      ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(x, y); ctx.stroke();
+      act.pts.push([x, y, ev.pressure || .5]);
+    }
+    ctx.restore();
+  } else if (act.kind === 'erase') { eraseAt(wx, wy);
+  } else if (act.kind === 'lasso') { act.x1 = wx; act.y1 = wy; draw(); drawLasso();
+  } else if (act.kind === 'move') { act.dx = wx - act.x0; act.dy = wy - act.y0; draw(); drawMovePreview();
+  } else if (act.kind === 'resize') { S.cw[act.c] = Math.max(minWidth(act.c), act.w0 + (wx - act.x0)); draw();
+  } else if (act.kind === 'rangeEnd') {
+    const h = hit(wx, wy); if (!h) return; const st = S.strokes[act.k], f = Math.round(h.frame);
+    if (act.end === 'f0') st.f0 = Math.min(f, st.f1 - 1); else st.f1 = Math.max(f, st.f0 + 1); draw();
+  }
+});
+function endPointer(e) {
+  if (e.pointerType === 'touch') {
+    if (act && act.kind === 'edge' && act.x1 !== undefined) {   // 端から内へなぞったら、めくる
+      const r = stage.getBoundingClientRect();
+      if (act.x0 > r.width - 40 && act.x0 - act.x1 > 60) flip(1);
+      if (act.x0 < 40 && act.x1 - act.x0 > 60) flip(-1);
+    }
+    touches.delete(e.pointerId); if (touches.size === 0) act = null; return;
+  }
+  if (!act) return;
+  if (act.kind === 'ink' && act.pts.length) {
+    const h = hit(act.pts[0][0], act.pts[0][1]);
+    snapshot();
+    if (h && (h.c === DL || h.c === CAM) && isRangeStroke(act.pts, h.c)) { const rg = makeRange(act.pts, h.c, color); if (rg) S.strokes.push(rg); }
+    else { const st = anchorStroke(act.pts, color); if (st) S.strokes.push(st); else undoStack.pop(); }
+    save();
+  } else if (act.kind === 'lasso') {
+    const b = {x0: Math.min(act.x0, act.x1), x1: Math.max(act.x0, act.x1), y0: Math.min(act.y0, act.y1), y1: Math.max(act.y0, act.y1)};
+    selection = S.strokes.map((st, k) => [st, k]).filter(([st]) => { const p = centerOf(st); return p && pointIn(b, p[0], p[1]); }).map(([, k]) => k);
+    showSelPop();
+  } else if (act.kind === 'move' && act.dx !== undefined) {
+    const df = Math.round(act.dy / RH);           // 縦はコマの区切りにそろえる
+    selection.forEach(k => { const st = S.strokes[k], p = centerOf(st); if (!p) return;
+      const h = hit(p[0] + act.dx, p[1]); if (!h) return;
+      if (st.type === 'range') { st.f0 += df; st.f1 += df; st.c = h.c; st.frac = h.frac; }
+      else { st.f += df; st.c = h.c; st.frac = Math.min(.98, Math.max(.02, h.frac)); }
+    });
+    save(); showSelPop();
+  } else if (act.kind === 'resize' || act.kind === 'rangeEnd' || act.kind === 'erase') { save(); }
+  act = null; draw();
+}
+cv.addEventListener('pointerup', endPointer); cv.addEventListener('pointercancel', endPointer);
+
+function centerOf(st) {
+  if (st.type === 'range') { const g = rangeGeom(st); return g ? [g.x, (g.y0 + g.y1) / 2] : null; }
+  const ft = frameTop(Math.floor(st.f)); if (!ft) return null;
+  return [pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c], ft.y + (st.f - Math.floor(st.f)) * RH];
+}
+function pointIn(b, x, y) { return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; }
+function selBox() {
+  const ps = selection.map(k => centerOf(S.strokes[k])).filter(Boolean); if (!ps.length) return null;
+  return {x0: Math.min(...ps.map(p => p[0])) - 16, x1: Math.max(...ps.map(p => p[0])) + 16, y0: Math.min(...ps.map(p => p[1])) - 14, y1: Math.max(...ps.map(p => p[1])) + 14};
+}
+function drawLasso() {
+  ctx.save(); ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s);
+  ctx.strokeStyle = '#1E66A8'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2 / view.s;
+  ctx.strokeRect(act.x0, act.y0, act.x1 - act.x0, act.y1 - act.y0); ctx.restore();
+}
+function drawMovePreview() {
+  ctx.save(); ctx.translate(view.tx + act.dx * view.s, view.ty + Math.round(act.dy / RH) * RH * view.s); ctx.scale(view.s, view.s); ctx.globalAlpha = .5;
+  selection.forEach(k => drawStroke(S.strokes[k], true)); ctx.restore();
+}
+function showSelPop() {
+  const b = selBox(), pop = document.getElementById('selpop');
+  if (!b) { pop.style.display = 'none'; return; }
+  const [sx, sy] = W2S(b.x1, b.y0); pop.style.display = 'flex'; pop.style.left = (sx + 10) + 'px'; pop.style.top = sy + 'px';
+}
+function eraseAt(wx, wy) {
+  const r = 10 / view.s; let hitAny = false;
+  S.strokes = S.strokes.filter(st => {
+    if (st.type === 'range') { const g = rangeGeom(st); const near = g && Math.abs(wx - g.x) < r && wy > g.y0 - r && wy < g.y1 + r; hitAny ||= near; return !near; }
+    const pts = strokeWorld(st); const near = pts && pts.some(p => Math.hypot(p[0] - wx, p[1] - wy) < r); hitAny ||= near; return !near;
+  });
+  if (hitAny) { selection = []; draw(); }
+}
+function flip(d) {
+  if (S.spread + d < 0) { toast('これより前のコマはありません'); return; }
+  S.spread += d; selection = []; hidePops(); save(); draw(); toast(`${firstFrame(0)}〜${firstFrame(0) + 199}コマ`);
+}
+
+// ---------- ボタン ----------
+document.querySelectorAll('.tool[data-tool]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tool[data-tool]').forEach(x => x.classList.remove('on')); b.classList.add('on');
+  tool = b.dataset.tool; if (b.dataset.color) color = b.dataset.color; selection = []; hidePops(); draw();
+}));
+document.getElementById('undo').onclick = () => { if (!undoStack.length) return; redoStack.push(JSON.stringify(S)); S = JSON.parse(undoStack.pop()); selection = []; hidePops(); save(); draw(); };
+document.getElementById('redo').onclick = () => { if (!redoStack.length) return; undoStack.push(JSON.stringify(S)); S = JSON.parse(redoStack.pop()); save(); draw(); };
+const zoomBy = (k) => { const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, s = Math.min(fitScale * 5, Math.max(fitScale * .8, view.s * k));
+  view.tx = cx - (cx - view.tx) * s / view.s; view.ty = cy - (cy - view.ty) * s / view.s; view.s = s; draw(); };
+document.getElementById('zin').onclick = () => zoomBy(1.4);
+document.getElementById('zout').onclick = () => { zoomBy(1 / 1.4); if (view.s <= fitScale * 1.01) { view = {s: fitScale, tx: 0, ty: 0}; draw(); } };
+document.getElementById('prev').onclick = () => flip(-1);
+document.getElementById('next').onclick = () => flip(1);
+document.getElementById('copy').onclick = () => { snapshot(); const add = selection.map(k => Object.assign(JSON.parse(JSON.stringify(S.strokes[k])))); add.forEach(st => { if (st.type === 'range') { st.f0 += 2; st.f1 += 2; } else st.f += 2; });
+  const n = S.strokes.length; S.strokes.push(...add); selection = add.map((_, i) => n + i); save(); draw(); showSelPop(); toast('写しを2コマ下に置きました。つかんで動かせます'); };
+document.getElementById('del').onclick = () => { snapshot(); S.strokes = S.strokes.filter((_, k) => !selection.includes(k)); selection = []; hidePops(); save(); draw(); };
+document.getElementById('cancel').onclick = () => { selection = []; hidePops(); draw(); };
+function shiftFrames(from, d) {                   // コマを足す(d=1)・抜く(d=-1)。下の書き込みは線ごとずれる
+  S.strokes = S.strokes.filter(st => !(d < 0 && st.type === 'ink' && Math.floor(st.f) === from));
+  S.strokes.forEach(st => { if (st.type === 'range') { if (st.f0 >= from) st.f0 += d; if (st.f1 > from) st.f1 += d; } else if (st.f >= from) st.f += d; });
+}
+document.getElementById('fadd').onclick = () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, 1); hidePops(); save(); draw(); };
+document.getElementById('fdel').onclick = () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, -1); hidePops(); save(); draw(); };
+document.getElementById('pass').onclick = () => toast('試作では渡しません(画面の確かめだけ)');
+document.getElementById('reset').onclick = () => { if (!confirm('書いた内容をすべて消して、白紙に戻しますか')) return; snapshot(); S = {strokes: [], cw: DEFAULT_W.slice(), spread: 0}; save(); resize(); };
+window.addEventListener('resize', resize);
+document.fonts.ready.then(resize);
+</script>
+</body>
+</html>
