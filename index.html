@@ -5,53 +5,404 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>timesheet 試作(ペンで書く)</title>
 <!--
-  動く試作(要件を確かめるため。本番のコードではない)。
-  確かめること: ペンの書き心地、2本の指での拡大・縮小、端からめくる、列の幅、選んで動かす、コマの足し引き、範囲。
-  データはこの端末のブラウザの中だけに残す(localStorage)。外へは何も送らない。
-  線は「どの列の、どのあたりか」と「中心からのずれ(px)」で持つ。列の幅を変えても、線は書いたマスから出ず、大きさも変わらない(要件 F-14)。
+  timesheet の動く試作。要件(docs/requirements.md)と書き方の図(G-01〜G-18)を、実際に触って確かめるためのもの。本番のコードではない。
+
+  使う人: 60代を含むアニメーター。パッド(iPad など)にペンや指で、紙のタイムシートと同じように書く。
+  データ: この端末のブラウザの中(localStorage)だけに残す。外へは何も送らない。
+  確かめ方: docs/tools/proto-test/(操作をまねる確かめ)と docs/tools/shot.swift(WebKit で画面の写しを撮る)。
+
+  座標の考え方:
+    「世界」= シートの座標。1コマの高さ RH を基準にした固定の大きさ。
+    「画面」= 世界 × 倍率(view.s) + ずれ(view.tx, view.ty)。拡大・縮小・移動は view だけを変える。
+    書いた線は、どのマス(列とコマ)の、どのあたりかの割合と、中心からのずれ(世界の単位)で持つ。
+    そのため列の幅を変えても、線は書いたマスから出ず、大きさも変わらない(要件 F-14)。
 -->
 <style>
-@font-face{font-family:"BIZ UDPGothic";src:url("fonts/biz-udp-gothic-regular.ttf")}
-@font-face{font-family:"BIZ UDPGothic";src:url("fonts/biz-udp-gothic-bold.ttf");font-weight:700}
-/* 60代の人が使う前提: 文字は 16px 以上(状態は 20px)、押す所は 52px 以上、記号だけのボタンは作らず必ず言葉を添える */
-:root{--bg:#E2E4E0;--surface:#FBFBF9;--line:#CDD3D6;--line2:#808A93;--text:#2A2D31;--text2:#4E545B;--accent:#1E66A8;--accentBg:#E3EDF7;--danger:#B3362F}
-*{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:"BIZ UDPGothic",sans-serif;font-size:18px;-webkit-user-select:none;user-select:none;overscroll-behavior:none;-webkit-touch-callout:none}
-button{font:inherit;color:inherit}
-#top{height:64px;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--line2)}
-#now{font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px;white-space:nowrap}
-#nowsw{width:12px;height:32px;border-radius:2px}
-#saved,#pageinfo{font-size:16px;color:var(--text2);white-space:nowrap}
-.grow{flex:1}
-.btn{min-height:52px;min-width:52px;padding:0 18px;border:1px solid var(--line2);border-radius:2px;background:var(--surface);font-size:18px;font-weight:700;touch-action:manipulation}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.danger{color:var(--danger)}
-#main{position:absolute;top:64px;left:0;right:0;bottom:0;display:flex}
-#rail{width:112px;flex:none;background:var(--surface);border-right:1px solid var(--line2);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;overflow-y:auto}
-.tool{width:96px;min-height:72px;flex:none;border:2px solid transparent;border-radius:2px;background:none;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;touch-action:manipulation;line-height:1.15;text-align:center}
-.tool.on{background:var(--accentBg);border-color:var(--accent);font-weight:700}
-.tool svg{flex:none}
-.tool.danger{color:var(--danger);min-height:60px}
-.sep{width:80px;height:1px;background:var(--line);flex:none;margin:4px 0}
-#stage{position:relative;flex:1;overflow:hidden}
-canvas{position:absolute;inset:0;touch-action:none}
-.edge{position:absolute;top:50%;transform:translateY(-50%);width:52px;height:260px;padding:0;background:var(--surface);border:1px solid var(--line2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:18px;font-weight:700;z-index:3;touch-action:manipulation}
-.edge b{font-size:32px;line-height:1}
-.edge span{writing-mode:vertical-rl}
-.tcy{text-combine-upright:all;-webkit-text-combine:horizontal}
-#prev{left:0;border-left:0} #next{right:0;border-right:0}
-.pop{position:absolute;z-index:5;display:none;gap:8px;background:var(--surface);border:1px solid var(--line2);padding:8px}
-#toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:var(--text);color:#fff;padding:14px 22px;font-size:18px;border-radius:2px;display:none;z-index:9;max-width:90%;line-height:1.5;text-align:center}
-#passdlg{position:fixed;inset:0;background:rgba(42,45,49,.45);display:none;align-items:center;justify-content:center;z-index:20}
-#passdlg .box{background:var(--surface);border:1px solid var(--line2);padding:24px;width:420px;max-width:92vw;display:flex;flex-direction:column;gap:12px}
-#passdlg b{font-size:22px}
-.who{min-height:64px;border:2px solid var(--line2);border-radius:2px;background:#fff;font-size:20px;text-align:left;padding:0 18px;display:flex;align-items:center;justify-content:space-between}
-.who small{font-size:16px;color:var(--text2)}
-.who.on{border-color:var(--accent);background:var(--accentBg);font-weight:700}
-#passdlg .row{display:flex;gap:12px;justify-content:flex-end;margin-top:8px}
-@media (max-height:700px){.tool{min-height:56px;font-size:15px;gap:2px}.tool svg{width:24px;height:24px}#rail{gap:2px;padding:4px 0}}
-@media (max-width:900px){#saved{display:none}}
-@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+/* =====================================================================
+   1. 基本: 色・文字の決まりと、ページ全体
+   ===================================================================== */
+
+/* 文字は BIZ UDPゴシック(読みやすさを重視した書体)。端末の中のファイルから読み込む */
+@font-face {
+  font-family: "BIZ UDPGothic";
+  src: url("fonts/biz-udp-gothic-regular.ttf");
+}
+
+@font-face {
+  font-family: "BIZ UDPGothic";
+  src: url("fonts/biz-udp-gothic-bold.ttf");
+  font-weight: 700;
+}
+
+/* 色は docs/design-system.md の「紙」の表示と同じ */
+:root {
+  --bg: #E2E4E0;        /* 机(地) */
+  --surface: #FBFBF9;   /* 紙(面) */
+  --line: #CDD3D6;      /* 罫 */
+  --line2: #808A93;     /* 太罫と枠 */
+  --text: #2A2D31;      /* 鉛筆(文字) */
+  --text2: #4E545B;     /* 補足の文字 */
+  --accent: #1E66A8;    /* 水色鉛筆(選択) */
+  --accentBg: #E3EDF7;  /* 選んだ物の地 */
+  --danger: #B3362F;    /* 朱(消す) */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* 60代の人が使う前提: 文字は 16px 以上、押す所は 52px 以上 */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "BIZ UDPGothic", sans-serif;
+  font-size: 18px;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* =====================================================================
+   2. 大: 画面の骨組み(上の帯・道具の列・シートの場所)
+   ===================================================================== */
+
+/* 上の帯: 今できること、ページ、保存の知らせ、渡すボタン */
+#top {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line2);
+}
+
+/* 上の帯の下、画面の残り全部 */
+#main {
+  position: absolute;
+  top: 64px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+}
+
+/* 左の道具の列。入りきらない画面ではスクロールする */
+#rail {
+  width: 112px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--line2);
+}
+
+/* シートを描く場所 */
+#stage {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* シートそのもの。指の拡大・移動は自分で扱うので、ブラウザには任せない */
+canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* =====================================================================
+   3. 中: シートの上に重ねる物(めくる札・小さな窓・渡す窓)
+   ===================================================================== */
+
+/* 左右の端の、めくる札 */
+.edge {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 52px;
+  height: 260px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transform: translateY(-50%);
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  font-size: 18px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+#prev {
+  left: 0;
+  border-left: 0;
+}
+
+#next {
+  right: 0;
+  border-right: 0;
+}
+
+/* 押した所の横に出す小さな窓(写す・消す、コマを足す・抜く) */
+.pop {
+  position: absolute;
+  z-index: 5;
+  display: none;
+  gap: 8px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+}
+
+/* 渡す相手を選ぶ窓(画面全体を暗くして、まん中に出す) */
+#passdlg {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(42, 45, 49, .45);
+}
+
+#passdlg .box {
+  width: 420px;
+  max-width: 92vw;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+}
+
+#passdlg .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* =====================================================================
+   4. 小: ボタンと道具
+   ===================================================================== */
+
+/* ふつうのボタン */
+.btn {
+  min-width: 52px;
+  min-height: 52px;
+  padding: 0 18px;
+  background: var(--surface);
+  border: 1px solid var(--line2);
+  border-radius: 2px;
+  font-size: 18px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+/* 主なボタン(1画面に1つ) */
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* 消すボタン */
+.btn.danger {
+  color: var(--danger);
+}
+
+/* 道具の列のボタン。記号だけにせず、必ず言葉を添える */
+.tool {
+  width: 96px;
+  min-height: 72px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 2px;
+  font-size: 16px;
+  line-height: 1.15;
+  text-align: center;
+  touch-action: manipulation;
+}
+
+/* 選んでいる道具 */
+.tool.on {
+  background: var(--accentBg);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* 白紙に戻す(道具の列のいちばん下に離して置く) */
+.tool.danger {
+  min-height: 60px;
+  color: var(--danger);
+}
+
+/* 渡す窓の、相手を選ぶボタン */
+.who {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: #fff;
+  border: 2px solid var(--line2);
+  border-radius: 2px;
+  font-size: 20px;
+  text-align: left;
+}
+
+.who.on {
+  background: var(--accentBg);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* =====================================================================
+   5. いちばん小さい物: 文字・印・知らせ
+   ===================================================================== */
+
+/* 上の帯の「今できること」 */
+#now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 今の鉛筆の色の印 */
+#nowsw {
+  width: 12px;
+  height: 32px;
+  border-radius: 2px;
+}
+
+#saved,
+#pageinfo {
+  font-size: 16px;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* 道具の列の区切り線 */
+.sep {
+  width: 80px;
+  height: 1px;
+  flex: none;
+  margin: 4px 0;
+  background: var(--line);
+}
+
+.tool svg {
+  flex: none;
+}
+
+/* めくる札の矢印と、縦書きの文字(「100」は横に並べる) */
+.edge b {
+  font-size: 32px;
+  line-height: 1;
+}
+
+.edge span {
+  writing-mode: vertical-rl;
+}
+
+.tcy {
+  text-combine-upright: all;
+  -webkit-text-combine: horizontal;
+}
+
+#passdlg b {
+  font-size: 22px;
+}
+
+.who small {
+  font-size: 16px;
+  color: var(--text2);
+}
+
+/* 知らせ(しばらく出て消える) */
+#toast {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 9;
+  max-width: 90%;
+  display: none;
+  padding: 14px 22px;
+  transform: translateX(-50%);
+  background: var(--text);
+  border-radius: 2px;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* =====================================================================
+   6. 画面の大きさ・設定による違い
+   ===================================================================== */
+
+/* 高さの低い画面(iPhone の横向きなど): 道具を詰める */
+@media (max-height: 700px) {
+  #rail {
+    gap: 2px;
+    padding: 4px 0;
+  }
+
+  .tool {
+    min-height: 56px;
+    gap: 2px;
+    font-size: 15px;
+  }
+
+  .tool svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* 幅の狭い画面: 保存の知らせを省く */
+@media (max-width: 900px) {
+  #saved {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
 </style>
 </head>
 <body>
@@ -96,102 +447,325 @@ canvas{position:absolute;inset:0;touch-action:none}
 </div></div>
 <script>
 'use strict';
-// ---------- 並び(様式) ----------
-const KINDS = ['fr', ...Array(6).fill('act'), 'dl', ...Array(8).fill('cel'), 'cam'];  // はじめの列の並び。足した列は S.kinds に入る
-const GROUP_NAMES = {fr: ['コマ'], act: ['アクション(原画)', '原画'], dl: ['台詞'], cel: ['セル(動画)', '動画'], cam: ['カメラ']};
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/* =====================================================================
+   1. 決まった値
+   ===================================================================== */
+
+/** 1コマの高さ(世界の単位) */
+const RH = 24;
+/** 列の見出し(欄の名前と A〜Z)の高さ */
+const CH = 96;
+/** 頭の欄の1段目(タイトル・話・カットなど)の高さ。手で数字が書ける高さにする */
+const H1 = 180;
+/** 左右2ページの間 */
+const GAP = 16;
+/** 1ページのコマ数 */
+const PER_PAGE = 100;
+/** 画面の端からめくるとき、なぞり始めてよい幅(画面の px) */
+const EDGE = 56;
+/** MEMO の高さの、はじめ・いちばん低い・いちばん高い */
+const MEMO_DEFAULT = 160, MEMO_MIN = 80, MEMO_MAX = 600;
+/** localStorage に残すときの名前 */
+const KEY = 'timesheet-proto-v1';
+
+/** はじめの列の並び。fr=コマ番号、act=アクション(原画)、dl=台詞、cel=セル(動画)、cam=カメラ。足した列はシートごとに S.kinds に入る */
+const KINDS = ['fr', ...Array(6).fill('act'), 'dl', ...Array(8).fill('cel'), 'cam'];
+/** はじめの列の幅。台詞とカメラは、画面の幅に合わせてあとで広げる */
 const DEFAULT_W = [44, ...Array(6).fill(40), 318, ...Array(8).fill(40), 338];
-const RH = 24, CH = 96, HH = 200, GAP = 16, PER_PAGE = 100;  // 1コマの高さ、列見出し、頭の欄、2ページの間、1ページのコマ数
-let PAD = 44;    // 左右の余白。めくる札にシートが隠れないよう、画面の大きさから決める
-const EDGE = 56; // 端からめくるときに、なぞり始める幅(px)
-const DL = () => S.kinds.indexOf('dl'), CAM = () => S.kinds.indexOf('cam');  // 台詞とカメラの列の番号(列を足すと変わる)
-function colName(c) {                           // 原画とセルは A〜Z、ほかは欄の名前
-  const k = S.kinds[c]; if (k !== 'act' && k !== 'cel') return '';
-  return LETTERS[S.kinds.slice(0, c).filter(x => x === k).length];
-}
-function groups() {                             // 同じ種類の列のまとまり [種類, 始め, 終わり]
-  const g = []; S.kinds.forEach((k, c) => { if (!g.length || g[g.length - 1][0] !== k) g.push([k, c, c + 1]); else g[g.length - 1][2] = c + 1; });
-  return g;
+/** 欄の名前。幅に入らなければ、後ろの短い名前を使う */
+const GROUP_NAMES = {fr: ['コマ'], act: ['アクション(原画)', '原画'], dl: ['台詞'], cel: ['セル(動画)', '動画'], cam: ['カメラ']};
+/** 原画とセルの列の名前 */
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/** 「+」で列を足せる欄(原画・セル・カメラ)と、画面に出す名前 */
+const ADDABLE = ['act', 'cel', 'cam'];
+const ADD_LABEL = {act: '原画', cel: 'セル', cam: 'カメラ'};
+/** 頭の欄の1段目の名前と、はじめの幅の割合(合わせて 1) */
+const HEADER_FIELDS = [['タイトル', .2], ['話', .1], ['カット', .14], ['タイム', .14], ['原画', .21], ['動画', .21]];
+
+/* =====================================================================
+   2. 状態
+   ===================================================================== */
+
+/**
+ * 白紙のシートを作る。
+ * @returns {object} strokes=書いた物、cw=列の幅、kinds=列の種類、hw=頭の欄の幅の割合、memoH=MEMO の高さ、spread=見ている見開き(0 が 1〜200コマ)、passTo=いつもの渡す相手
+ */
+function blank() {
+  return {strokes: [], cw: DEFAULT_W.slice(), kinds: KINDS.slice(), hw: HEADER_FIELDS.map(f => f[1]),
+          memoH: MEMO_DEFAULT, spread: 0, passTo: '佐藤'};
 }
 
-// ---------- 状態 ----------
-const KEY = 'timesheet-proto-v1';
-const blank = () => ({strokes: [], cw: DEFAULT_W.slice(), kinds: KINDS.slice(), spread: 0, passTo: '佐藤'});
-let S = load() || blank();
-if (!S.kinds || S.kinds.length !== S.cw.length) S.kinds = KINDS.slice(0, S.cw.length);  // 前の版で残したデータ
-if (!S.passTo) S.passTo = '佐藤';
-let tool = 'ink', color = '#33363B';
+/**
+ * 前の版で残したデータを、今の形にそろえる。
+ * @param {object} s 読み込んだシート
+ * @returns {object} そろえたシート
+ */
+function migrate(s) {
+  if (!s.kinds || s.kinds.length !== s.cw.length) s.kinds = KINDS.slice(0, s.cw.length);
+  if (!s.hw || s.hw.length !== HEADER_FIELDS.length) s.hw = HEADER_FIELDS.map(f => f[1]);
+  if (!s.memoH) s.memoH = MEMO_DEFAULT;
+  if (!s.passTo) s.passTo = '佐藤';
+  s.strokes = s.strokes.filter(st => st.type !== 'hdr' || st.oy !== undefined);  // 頭の欄の古い持ち方は捨てる
+  return s;
+}
+
+/** @returns {object|null} この端末に残したシート。無ければ null */
+function load() {
+  try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; }
+}
+
+let S = migrate(load() || blank());
+/** 今の道具。ink=鉛筆、eraser=消しゴム、select=囲んで動かす、none=何も選んでいない(なぞると動く) */
+let tool = 'ink';
+let color = '#33363B';
+let toolName = '鉛筆';
 let undoStack = [], redoStack = [];
-let view = {s: 1, tx: 0, ty: 0};  // 画面 = 世界 × s + t
-let selection = [];               // 選んだ線の添字
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+/** 画面 = 世界 × s + (tx, ty) */
+let view = {s: 1, tx: 0, ty: 0};
+/** 「全体を見る」の倍率(200コマが縦に入る) */
+let fitScale = 1;
+/** 選んだ書き込みの添字 */
+let selection = [];
+/** 左右の余白(世界の単位)。めくる札にシートが隠れないよう、画面から決める */
+let PAD = 44;
+/** 頭の欄の高さと、1コマ目の上の端。MEMO の高さで変わる */
+let HH = 0, bodyY = 0;
+/** 渡す窓で選んでいる相手 */
+let passWho = null;
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
 const stage = document.getElementById('stage');
 
-function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
+/** 頭の欄の高さから、シートの上の端を決め直す */
+function layout() {
+  HH = 4 + H1 + S.memoH;
+  bodyY = HH + 8 + CH;
+}
+layout();
+
+/** この端末に残し、上の帯に時刻を出す */
 function save() {
   localStorage.setItem(KEY, JSON.stringify(S));
   const d = new Date();
   document.getElementById('saved').textContent = `✓ 自動で残しました ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-function snapshot() { undoStack.push(JSON.stringify(S)); if (undoStack.length > 100) undoStack.shift(); redoStack = []; }
 
-// ---------- 形(世界の座標) ----------
+/** 変える前の形を「戻す」のために覚える(100回まで) */
+function snapshot() {
+  undoStack.push(JSON.stringify(S));
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack = [];
+}
+
+/* =====================================================================
+   3. 形(世界の座標)
+   ===================================================================== */
+
+/** @returns {number} 1ページの幅 */
 const pageW = () => S.cw.reduce((a, b) => a + b, 0);
+/** @param {number} c 列の番号 @returns {number} ページの左の端から、その列の左の端まで */
 const colX = (c) => S.cw.slice(0, c).reduce((a, b) => a + b, 0);
+/** @param {number} i 0=左のページ、1=右のページ @returns {number} ページの左の端 */
 const pageX = (i) => PAD + i * (pageW() + GAP);
-const bodyY = HH + 8 + CH;                       // 1コマ目の上の端
+/** @param {number} i 0=左のページ、1=右のページ @returns {number} そのページの1行目のコマ番号 */
 const firstFrame = (i) => (S.spread + i) * PER_PAGE + 1;
-function frameTop(f) {                           // 世界の y。表示していないページなら null
-  for (let i = 0; i < 2; i++) { const f0 = firstFrame(i); if (f >= f0 && f < f0 + PER_PAGE) return {i, y: bodyY + (f - f0) * RH}; }
+/** @returns {number} シート全体の高さ */
+const worldH = () => bodyY + PER_PAGE * RH + 8;
+/** @param {number} n 画面の px @returns {number} 画面で n px になる世界の大きさ(拡大しても同じ大きさで見せる物に使う) */
+const px = (n) => n / view.s;
+/** 台詞とカメラの列の番号(列を足すと変わる) */
+const DL = () => S.kinds.indexOf('dl');
+const CAM = () => S.kinds.indexOf('cam');
+
+/**
+ * コマの上の端の位置。
+ * @param {number} f コマ番号
+ * @returns {{i:number, y:number}|null} ページと y。表示していないページなら null
+ */
+function frameTop(f) {
+  for (let i = 0; i < 2; i++) {
+    const f0 = firstFrame(i);
+    if (f >= f0 && f < f0 + PER_PAGE) return {i, y: bodyY + (f - f0) * RH};
+  }
   return null;
 }
-function hit(wx, wy) {                           // 世界の点がどのページ・列・コマか
+
+/**
+ * 世界の点が、どのページ・列・コマにあるか。
+ * @returns {{i:number, c:number, frac:number, frame:number, inHeader:boolean, colLeft:number}|null}
+ *   frac=列の中の左からの割合、frame=小数のコマ番号、inHeader=1コマ目より上
+ */
+function hit(wx, wy) {
   for (let i = 0; i < 2; i++) {
     const x0 = pageX(i);
     if (wx < x0 || wx > x0 + pageW()) continue;
     let c = 0, x = x0;
     while (c < S.cw.length - 1 && wx > x + S.cw[c]) { x += S.cw[c]; c++; }
-    const inHeader = wy < bodyY;
-    const frame = firstFrame(i) + (wy - bodyY) / RH;  // 小数のコマ
-    return {i, c, frac: (wx - x) / S.cw[c], frame, inHeader, colLeft: x};
+    return {i, c, frac: (wx - x) / S.cw[c], frame: firstFrame(i) + (wy - bodyY) / RH, inHeader: wy < bodyY, colLeft: x};
   }
   return null;
 }
 
-// ---------- 画面の大きさと、はじめの倍率(200コマが縦に入り、横も使い切る) ----------
-let fitScale = 1;
+/**
+ * 列の名前(A〜Z)。原画とセルはいつも、カメラは2列以上になったときだけ付ける。
+ * @param {number} c 列の番号
+ * @returns {string} 名前。付けない列は空
+ */
+function colName(c) {
+  const k = S.kinds[c];
+  if (!ADDABLE.includes(k) || (k === 'cam' && S.kinds.filter(x => x === 'cam').length < 2)) return '';
+  return LETTERS[S.kinds.slice(0, c).filter(x => x === k).length];
+}
+
+/** @returns {Array<[string, number, number]>} 同じ種類の列のまとまり [種類, 始めの列, 終わりの次の列] */
+function groups() {
+  const g = [];
+  S.kinds.forEach((k, c) => {
+    if (!g.length || g[g.length - 1][0] !== k) g.push([k, c, c + 1]);
+    else g[g.length - 1][2] = c + 1;
+  });
+  return g;
+}
+
+/** @returns {Array<number>} 世界の点を画面の点に直したもの */
+function W2S(x, y) { return [x * view.s + view.tx, y * view.s + view.ty]; }
+/** @returns {Array<number>} 画面の点を世界の点に直したもの */
+function S2W(x, y) { return [(x - view.tx) / view.s, (y - view.ty) / view.s]; }
+
+/* =====================================================================
+   4. 頭の欄(タイトル・話・カット・タイム・原画・動画と MEMO)
+   ===================================================================== */
+
+/**
+ * 頭の欄のマス。1段目は名前の欄(幅は S.hw の割合)、2段目は MEMO(高さは S.memoH)。
+ * @returns {Array<{name:string, x:number, y:number, w:number, h:number}>}
+ */
+function headerCells() {
+  const w = pageX(1) + pageW() - PAD, cells = [];
+  let x = PAD;
+  HEADER_FIELDS.forEach(([name], k) => {
+    cells.push({name, x, y: 4, w: w * S.hw[k], h: H1});
+    x += w * S.hw[k];
+  });
+  cells.push({name: 'MEMO', x: PAD, y: 4 + H1, w, h: S.memoH});
+  return cells;
+}
+
+/**
+ * 頭の欄の境目のつまみ(1段目の上のほう)。
+ * @returns {Array<{k:number, x:number, y:number, h:number}>} k=左のマスの番号
+ */
+function headerGrips() {
+  const cells = headerCells(), h = Math.min(H1 * .3, px(28));
+  return cells.slice(0, HEADER_FIELDS.length - 1).map((c, k) => ({k, x: c.x + c.w, y: c.y, h}));
+}
+
+/** @returns {{x:number, y:number, w:number, h:number}} MEMO の右下の「広げる」札 */
+function memoGrip() {
+  const m = headerCells()[HEADER_FIELDS.length], h = Math.min(px(32), S.memoH * .5), w = Math.min(px(150), m.w * .3);
+  return {x: m.x + m.w - w - px(4), y: m.y + m.h - h - px(4), w, h};
+}
+
+/**
+ * 頭の欄のマスを、書いた物より狭くしないための、いちばん狭い幅の割合。
+ * @param {number} k マスの番号
+ * @returns {number} 幅の割合
+ */
+function headerMinFrac(k) {
+  const total = pageX(1) + pageW() - PAD;
+  let need = 60;
+  S.strokes.forEach(st => {
+    if (st.type !== 'hdr' || st.cell !== k) return;
+    const lo = Math.min(...st.pts.map(p => p[0])), hi = Math.max(...st.pts.map(p => p[0]));
+    if (lo < 0) need = Math.max(need, -lo / st.fx + 4);
+    if (hi > 0) need = Math.max(need, hi / (1 - st.fx) + 4);
+  });
+  return need / total;
+}
+
+/** @returns {number} MEMO を書いた物より低くしないための、いちばん低い高さ */
+function memoMinH() {
+  const k = HEADER_FIELDS.length;
+  return S.strokes.reduce((m, st) => st.type === 'hdr' && st.cell === k ? Math.max(m, st.oy + Math.max(...st.pts.map(p => p[1])) + 6) : m, MEMO_MIN);
+}
+
+/** 頭の欄を描く。名前は全体を見たときも読める大きさにする */
+function drawHeader() {
+  const fs = Math.min(px(16), 44);
+  ctx.strokeStyle = '#8FA0AA';
+  ctx.lineWidth = px(1);
+  headerCells().forEach(c => {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeRect(c.x, c.y, c.w, c.h);
+    ctx.fillStyle = '#4E545B';
+    ctx.font = `${fs}px "BIZ UDPGothic"`;
+    ctx.fillText(c.name, c.x + fs * .5, c.y + fs * 1.2);
+    if (c.name === 'タイム') {                     // 長さは、書いたコマから自動で出す
+      const n = lastFrame(), big = Math.min(px(22), 48);
+      ctx.font = `${big}px "BIZ UDPGothic"`;
+      ctx.fillStyle = '#2A2D31';
+      ctx.fillText(`${Math.floor(n / 24)}+${n % 24}(${n}コマ)`, c.x + fs * .5, c.y + c.h - big * .5);
+    }
+  });
+  // 境目のつまみと、MEMO の「広げる」札
+  ctx.fillStyle = '#1E66A8';
+  ctx.globalAlpha = .6;
+  headerGrips().forEach(g => ctx.fillRect(g.x - px(2), g.y + px(3), px(4), g.h));
+  ctx.globalAlpha = 1;
+  const m = memoGrip();
+  ctx.fillStyle = '#E3EDF7';
+  ctx.strokeStyle = '#1E66A8';
+  ctx.fillRect(m.x, m.y, m.w, m.h);
+  ctx.strokeRect(m.x, m.y, m.w, m.h);
+  const gs = Math.min(px(15), m.h * .55);
+  ctx.fillStyle = '#1E66A8';
+  ctx.font = `700 ${gs}px "BIZ UDPGothic"`;
+  ctx.textAlign = 'center';
+  ctx.fillText('⇕ 広げる', m.x + m.w / 2, m.y + m.h / 2 + gs * .36);
+  ctx.textAlign = 'left';
+}
+
+/** @returns {number} 書いた物があるいちばん後ろのコマ(タイムの欄に使う) */
+function lastFrame() {
+  return S.strokes.reduce((m, st) => st.type === 'hdr' ? m : Math.max(m, Math.ceil(st.type === 'range' ? st.f1 - 1 : st.f + 0.01)), 0);
+}
+
+/* =====================================================================
+   5. シートを描く
+   ===================================================================== */
+
+/** 画面の大きさが変わったら、倍率と余白を決め直して描く */
 function resize() {
   const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  cv.width = r.width * dpr; cv.height = r.height * dpr; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+  cv.width = r.width * dpr;
+  cv.height = r.height * dpr;
+  cv.style.width = r.width + 'px';
+  cv.style.height = r.height + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const worldH = bodyY + PER_PAGE * RH + 8;
-  fitScale = r.height / worldH;
+  fitScale = r.height / worldH();
   PAD = 60 / fitScale;
-  S.cw[0] = Math.max(S.cw[0], 40 / fitScale);  // 3けたのコマ番号が、全体を見たときも読める幅
+  S.cw[0] = Math.max(S.cw[0], 40 / fitScale);     // 3けたのコマ番号が、全体を見たときも読める幅
   // 横が余るなら、台詞とカメラを広げて使い切る(まだ書いていない白紙のときだけ)
   const wantPageW = (r.width / fitScale - 2 * PAD - GAP) / 2;
   if (S.strokes.length === 0 && wantPageW > pageW()) {
     const extra = wantPageW - pageW();
-    S.cw[DL()] += extra / 2; S.cw[CAM()] += extra / 2;
+    S.cw[DL()] += extra / 2;
+    S.cw[CAM()] += extra / 2;
   }
   view = {s: fitScale, tx: 0, ty: 0};
   draw();
 }
 
-// ---------- 描く ----------
-function W2S(x, y) { return [x * view.s + view.tx, y * view.s + view.ty]; }
-function S2W(x, y) { return [(x - view.tx) / view.s, (y - view.ty) / view.s]; }
-function strokeWorld(st) {                        // 線を世界の点の並びに直す(マスの位置の割合 + 中心からのずれ)
-  if (st.type === 'hdr') { const c = headerCells()[st.cell]; if (!c) return null; const cx = c.x + st.fx * c.w, cy = c.y + st.fy * c.h; return st.pts.map(p => [cx + p[0], cy + p[1], p[2]]); }
-  const ft = frameTop(Math.floor(st.f)); if (!ft) return null;
-  const cx = pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c];
-  const cy = ft.y + (st.f - Math.floor(st.f)) * RH;
-  return st.pts.map(p => [cx + p[0], cy + p[1], p[2]]);
-}
+/** シート全体を描き直す */
 function draw() {
   const r = stage.getBoundingClientRect();
-  ctx.save(); ctx.clearRect(0, 0, r.width, r.height);
-  ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s);
+  ctx.save();
+  ctx.clearRect(0, 0, r.width, r.height);
+  ctx.translate(view.tx, view.ty);
+  ctx.scale(view.s, view.s);
   for (let i = 0; i < 2; i++) drawPage(i);
   drawHeader();
   S.strokes.forEach((st, k) => drawStroke(st, selection.includes(k)));
@@ -200,113 +774,197 @@ function draw() {
   document.getElementById('pageinfo').textContent = `${f0}〜${f0 + 199}コマ`;
   document.getElementById('prev').style.opacity = S.spread > 0 ? 1 : .35;
 }
-const px = (n) => n / view.s;     // 画面で n px になる、世界の大きさ
-function fitText(t, maxW) {           // 幅に入らなければ縮めず、入らないことを返す
+
+/**
+ * 文字が幅に入るか。入らない文字は縮めずに、別の短い名前にするか出さない。
+ * @returns {boolean}
+ */
+function fitText(t, maxW) {
   return ctx.measureText(t).width <= maxW;
 }
-function headerCells() {                        // 頭の欄のマス。1段目は名前の欄、2段目は MEMO
-  const w = pageX(1) + pageW() - PAD, h1 = 104, cells = [];
-  let x = PAD;
-  [['タイトル', .22], ['話', .08], ['カット', .12], ['タイム', .16], ['原画', .21], ['動画', .21]].forEach(([name, k]) => {
-    cells.push({name, x, y: 4, w: w * k, h: h1}); x += w * k;
-  });
-  cells.push({name: 'MEMO', x: PAD, y: 4 + h1, w, h: HH - 4 - h1});
-  return cells;
-}
-function drawHeader() {
-  ctx.strokeStyle = '#8FA0AA'; ctx.lineWidth = px(1);
-  const fs = Math.min(px(16), 44);   // 全体を見たときも、画面でおよそ 14px 以上
-  headerCells().forEach(c => {
-    ctx.fillStyle = '#fff'; ctx.fillRect(c.x, c.y, c.w, c.h); ctx.strokeRect(c.x, c.y, c.w, c.h);
-    ctx.fillStyle = '#4E545B'; ctx.font = `${fs}px "BIZ UDPGothic"`; ctx.fillText(c.name, c.x + fs * .5, c.y + fs * 1.2);
-    if (c.name === 'タイム') {                      // 長さは、書いたコマから自動で出す
-      const n = lastFrame(), big = Math.min(px(20), 34);
-      ctx.font = `${big}px "BIZ UDPGothic"`; ctx.fillStyle = '#2A2D31';
-      ctx.fillText(`${Math.floor(n / 24)}+${n % 24}(${n}コマ)`, c.x + fs * .5, c.y + c.h - 8);
-    }
-  });
-}
-function lastFrame() { return S.strokes.reduce((m, st) => st.type === 'hdr' ? m : Math.max(m, Math.ceil(st.type === 'range' ? st.f1 - 1 : st.f + 0.01)), 0); }
+
+/**
+ * 1ページ(100コマ)の罫・見出し・コマ番号を描く。
+ * @param {number} i 0=左のページ、1=右のページ
+ */
 function drawPage(i) {
   const x0 = pageX(i), W = pageW(), f0 = firstFrame(i), top = HH + 8;
-  ctx.fillStyle = '#fff'; ctx.fillRect(x0, top, W, CH + PER_PAGE * RH);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x0, top, W, CH + PER_PAGE * RH);
+
   // 欄の名前: 長い名前が入らなければ短い名前にする
-  ctx.textAlign = 'center'; ctx.fillStyle = '#2A2D31';
-  const gfs = Math.min(px(16), CH * .36); ctx.font = `700 ${gfs}px "BIZ UDPGothic"`;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#2A2D31';
+  const gfs = Math.min(px(16), CH * .36);
+  ctx.font = `700 ${gfs}px "BIZ UDPGothic"`;
   groups().forEach(([k, a, b]) => {
-    const plus = (k === 'act' || k === 'cel') ? plusSize() + px(4) : 0;
+    const plus = ADDABLE.includes(k) ? plusSize() + px(4) : 0;
     const wd = colX(b) - colX(a) - plus * 2, t = GROUP_NAMES[k].find(n => fitText(n, wd - px(6)));
     if (t) ctx.fillText(t, x0 + (colX(a) + colX(b)) / 2, top + CH * .4);
   });
-  const lfs = Math.min(px(15), CH * .3); ctx.font = `${lfs}px "BIZ UDPGothic"`; ctx.fillStyle = '#4E545B';
-  S.kinds.forEach((k, c) => { const n = colName(c); if (n && fitText(n, S.cw[c])) ctx.fillText(n, x0 + colX(c) + S.cw[c] / 2, top + CH * .85); });
-  plusButtons(i).forEach(b => {                   // 列を足す「+」(原画とセルの見出しの右端)
-    ctx.fillStyle = '#E3EDF7'; ctx.strokeStyle = '#1E66A8'; ctx.lineWidth = px(1.5);
-    ctx.fillRect(b.x, b.y, b.s, b.s); ctx.strokeRect(b.x, b.y, b.s, b.s);
-    ctx.beginPath(); ctx.moveTo(b.x + b.s * .25, b.y + b.s / 2); ctx.lineTo(b.x + b.s * .75, b.y + b.s / 2);
-    ctx.moveTo(b.x + b.s / 2, b.y + b.s * .25); ctx.lineTo(b.x + b.s / 2, b.y + b.s * .75); ctx.stroke();
+
+  // 原画・セル(・2列以上のカメラ)の A〜Z
+  const lfs = Math.min(px(15), CH * .3);
+  ctx.font = `${lfs}px "BIZ UDPGothic"`;
+  ctx.fillStyle = '#4E545B';
+  S.kinds.forEach((k, c) => {
+    const n = colName(c);
+    if (n && fitText(n, S.cw[c])) ctx.fillText(n, x0 + colX(c) + S.cw[c] / 2, top + CH * .85);
   });
-  // コマ番号: 画面で 13〜20px。行が狭いときは、紙の罫に合わせて6コマ・12コマおきに間引く
+
+  // 列を足す「+」(原画・セル・カメラの見出しの右端)
+  plusButtons(i).forEach(b => {
+    ctx.fillStyle = '#E3EDF7';
+    ctx.strokeStyle = '#1E66A8';
+    ctx.lineWidth = px(1.5);
+    ctx.fillRect(b.x, b.y, b.s, b.s);
+    ctx.strokeRect(b.x, b.y, b.s, b.s);
+    ctx.beginPath();
+    ctx.moveTo(b.x + b.s * .25, b.y + b.s / 2);
+    ctx.lineTo(b.x + b.s * .75, b.y + b.s / 2);
+    ctx.moveTo(b.x + b.s / 2, b.y + b.s * .25);
+    ctx.lineTo(b.x + b.s / 2, b.y + b.s * .75);
+    ctx.stroke();
+  });
+
+  // 横の罫とコマ番号。罫は6コマごとに太く、24コマ(1秒)ごとにもっと太く。
+  // コマ番号は画面で 13〜20px。行が狭いときは、紙の罫に合わせて6コマ・12コマおきに間引く
   const rowPx = RH * view.s, fpx = Math.max(13, Math.min(20, rowPx * .62));
   const step = [1, 2, 6, 12, 24].find(n => n * rowPx >= fpx * 1.5) || 24;
   const ffs = px(fpx);
-  for (let k = 0; k <= PER_PAGE; k++) {           // 横の罫: 6コマごとに太く、24コマ(1秒)ごとにもっと太く
+  for (let k = 0; k <= PER_PAGE; k++) {
     const f = f0 + k, y = bodyY + k * RH;
-    ctx.strokeStyle = (f - 1) % 24 === 0 ? '#2A2D31' : ((f - 1) % 6 === 0 ? '#8FA0AA' : '#CFD8DD');
-    ctx.lineWidth = (f - 1) % 24 === 0 ? Math.max(2.4, px(2)) : ((f - 1) % 6 === 0 ? Math.max(1.2, px(1)) : Math.max(.7, px(.6)));
-    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + W, y); ctx.stroke();
+    const sec = (f - 1) % 24 === 0, six = (f - 1) % 6 === 0;
+    ctx.strokeStyle = sec ? '#2A2D31' : (six ? '#8FA0AA' : '#CFD8DD');
+    ctx.lineWidth = sec ? Math.max(2.4, px(2)) : (six ? Math.max(1.2, px(1)) : Math.max(.7, px(.6)));
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 + W, y);
+    ctx.stroke();
     if (k < PER_PAGE && f % step === 0) {
-      ctx.textAlign = 'right'; ctx.fillStyle = '#2A2D31'; ctx.font = `${ffs}px "BIZ UDPGothic"`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#2A2D31';
+      ctx.font = `${ffs}px "BIZ UDPGothic"`;
       ctx.fillText(f, x0 + S.cw[0] - px(4), y + RH / 2 + ffs * .36);
     }
   }
-  for (let c = 0; c <= S.cw.length; c++) {        // 縦の罫。欄の切れ目は太く、見出しの境目に幅を変えるつまみ
-    const x = x0 + colX(c), bold = c === 0 || c === S.cw.length || S.kinds[c] !== S.kinds[c - 1];
-    ctx.strokeStyle = bold ? '#8FA0AA' : '#CFD8DD'; ctx.lineWidth = bold ? Math.max(1.4, px(1.2)) : Math.max(.7, px(.6));
-    ctx.beginPath(); ctx.moveTo(x, bold ? top : top + CH * .55); ctx.lineTo(x, bodyY + PER_PAGE * RH); ctx.stroke();
-    // 幅を変えるつまみ: 両側の列が画面で 28px 以上あるときだけ出す(狭いと文字に重なるため)
-    if (c > 0 && c < S.cw.length && Math.min(S.cw[c - 1], S.cw[c]) * view.s >= 28) { ctx.fillStyle = '#1E66A8'; ctx.globalAlpha = .6; ctx.fillRect(x - px(2), top + CH * .58, px(4), CH * .34); ctx.globalAlpha = 1; }
+
+  // 縦の罫。欄の切れ目は太く。見出しの境目に、幅を変えるつまみ
+  for (let c = 0; c <= S.cw.length; c++) {
+    const x = x0 + colX(c), right = c === S.cw.length, bold = c === 0 || c === S.cw.length || S.kinds[c] !== S.kinds[c - 1];
+    ctx.strokeStyle = bold ? '#8FA0AA' : '#CFD8DD';
+    ctx.lineWidth = bold ? Math.max(1.4, px(1.2)) : Math.max(.7, px(.6));
+    ctx.beginPath();
+    ctx.moveTo(x, bold ? top : top + CH * .55);
+    ctx.lineTo(x, bodyY + PER_PAGE * RH);
+    ctx.stroke();
+    // つまみは、両側の列が画面で 28px 以上あるときだけ出す(狭いと文字に重なるため)。
+    // ページの右端にも出し、いちばん右の列(カメラ)の幅を変えられるようにする
+    if (c > 0 && Math.min(S.cw[c - 1], right ? Infinity : S.cw[c]) * view.s >= 28) {
+      ctx.fillStyle = '#1E66A8';
+      ctx.globalAlpha = .6;
+      ctx.fillRect(x - px(2), top + CH * .58, px(4), CH * .34);
+      ctx.globalAlpha = 1;
+    }
   }
   ctx.textAlign = 'left';
 }
+
+/**
+ * 書いた線を、世界の点の並びに直す(マスの中の位置の割合 + 中心からのずれ)。
+ * @param {object} st 書いた線
+ * @returns {Array<Array<number>>|null} [x, y, 筆圧] の並び。表示していないページなら null
+ */
+function strokeWorld(st) {
+  if (st.type === 'hdr') {
+    const c = headerCells()[st.cell];
+    if (!c) return null;
+    const cx = c.x + st.fx * c.w, cy = c.y + st.oy;
+    return st.pts.map(p => [cx + p[0], cy + p[1], p[2]]);
+  }
+  const ft = frameTop(Math.floor(st.f));
+  if (!ft) return null;
+  const cx = pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c];
+  const cy = ft.y + (st.f - Math.floor(st.f)) * RH;
+  return st.pts.map(p => [cx + p[0], cy + p[1], p[2]]);
+}
+
+/**
+ * 書いた物を1つ描く。
+ * @param {object} st 書いた物(ink=マスの線、hdr=頭の欄の線、range=範囲)
+ * @param {boolean} sel 選んでいれば青で描く
+ */
 function drawStroke(st, sel) {
   if (st.type === 'range') return drawRange(st, sel);
-  const pts = strokeWorld(st); if (!pts || pts.length < 1) return;
-  ctx.strokeStyle = sel ? '#1E66A8' : st.color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const pts = strokeWorld(st);
+  if (!pts || pts.length < 1) return;
+  ctx.strokeStyle = sel ? '#1E66A8' : st.color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
   for (let k = 1; k < pts.length; k++) {
     ctx.lineWidth = 0.8 + 2.2 * (pts[k][2] || .5);  // 筆圧で太さを変える
-    ctx.beginPath(); ctx.moveTo(pts[k - 1][0], pts[k - 1][1]); ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(pts[k - 1][0], pts[k - 1][1]);
+    ctx.lineTo(pts[k][0], pts[k][1]);
+    ctx.stroke();
   }
-  if (pts.length === 1) { ctx.fillStyle = st.color; ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], 1.5, 0, 7); ctx.fill(); }
+  if (pts.length === 1) {
+    ctx.fillStyle = st.color;
+    ctx.beginPath();
+    ctx.arc(pts[0][0], pts[0][1], 1.5, 0, 7);
+    ctx.fill();
+  }
 }
-function rangeGeom(st) {                          // 範囲の線の、上と下の端(表示中のページにある部分だけ)
+
+/* =====================================================================
+   6. 範囲(続きの線・台詞の間・カメラの効く間)
+   ===================================================================== */
+
+/**
+ * 範囲の線の上と下の端(表示中のページにある部分だけ)。
+ * @param {object} st 範囲。f0=始めのコマ、f1=終わりの次のコマ
+ * @returns {{x:number, y0:number, y1:number}|null}
+ */
+function rangeGeom(st) {
   const a = frameTop(st.f0), b = frameTop(st.f1 - 1);
   if (!a || !b || a.i !== b.i) return null;
-  const x = pageX(a.i) + colX(st.c) + st.frac * S.cw[st.c];
-  return {x, y0: a.y + 2, y1: b.y + RH - 2};
+  return {x: pageX(a.i) + colX(st.c) + st.frac * S.cw[st.c], y0: a.y + 2, y1: b.y + RH - 2};
 }
+
+/**
+ * 範囲を描く。台詞とカメラは両端に印と丸(動かせる)。原画とセルは紙と同じただの縦線。
+ * @param {object} st 範囲
+ * @param {boolean} sel 選んでいれば青で描く
+ */
 function drawRange(st, sel) {
-  const g = rangeGeom(st); if (!g) return;
-  const k = S.kinds[st.c], marks = k === 'dl' || k === 'cam';  // 台詞とカメラは両端に印と丸。原画とセルは紙と同じただの縦線
-  ctx.strokeStyle = sel ? '#1E66A8' : st.color; ctx.lineWidth = Math.max(2, px(1.6));
-  ctx.beginPath(); ctx.moveTo(g.x, g.y0); ctx.lineTo(g.x, g.y1);
-  if (marks) { const t = Math.max(7, px(7)); ctx.moveTo(g.x - t, g.y0); ctx.lineTo(g.x + t, g.y0); ctx.moveTo(g.x - t, g.y1); ctx.lineTo(g.x + t, g.y1); }
+  const g = rangeGeom(st);
+  if (!g) return;
+  const k = S.kinds[st.c], marks = k === 'dl' || k === 'cam';
+  ctx.strokeStyle = sel ? '#1E66A8' : st.color;
+  ctx.lineWidth = Math.max(2, px(1.6));
+  ctx.beginPath();
+  ctx.moveTo(g.x, g.y0);
+  ctx.lineTo(g.x, g.y1);
+  if (marks) {
+    const t = Math.max(7, px(7));
+    ctx.moveTo(g.x - t, g.y0);
+    ctx.lineTo(g.x + t, g.y0);
+    ctx.moveTo(g.x - t, g.y1);
+    ctx.lineTo(g.x + t, g.y1);
+  }
   ctx.stroke();
-  if (marks) { ctx.fillStyle = '#1E66A8'; [g.y0, g.y1].forEach(y => { ctx.beginPath(); ctx.arc(g.x, y, Math.max(7, px(6)), 0, 7); ctx.fill(); }); }
+  if (marks) {
+    ctx.fillStyle = '#1E66A8';
+    [g.y0, g.y1].forEach(y => { ctx.beginPath(); ctx.arc(g.x, y, Math.max(7, px(6)), 0, 7); ctx.fill(); });
+  }
 }
 
-// ---------- 線をマスにひも付ける ----------
-function anchorStroke(worldPts, col) {           // 中心のマスを決め、中心からのずれで持つ
-  const n = worldPts.length, cx = worldPts.reduce((a, p) => a + p[0], 0) / n, cy = worldPts.reduce((a, p) => a + p[1], 0) / n;
-  const hc = headerCells().findIndex(c => cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h);
-  if (hc >= 0) { const c = headerCells()[hc];        // 頭の欄の線は、欄のマスにひも付ける
-    return {type: 'hdr', color: col, cell: hc, fx: (cx - c.x) / c.w, fy: (cy - c.y) / c.h, pts: worldPts.map(p => [p[0] - cx, p[1] - cy, p[2]])}; }
-  const h = hit(cx, cy); if (!h || h.inHeader || h.c === 0) return null;  // 列の見出しとコマ番号の列には書かない
-  return {type: 'ink', color: col, c: h.c, frac: Math.min(.98, Math.max(.02, h.frac)), f: h.frame,
-          pts: worldPts.map(p => [p[0] - cx, p[1] - cy, p[2]])};
-}
-
-// 縦にまっすぐ2コマ以上引いた線は「範囲」にする(続きの線・台詞の間・カメラの効く間)。短い線や斜めの線は、ふつうの書き込み
+/**
+ * 縦にまっすぐ2コマ分以上引いた線を「範囲」とみなす。短い線や斜めの線は、ふつうの書き込み。
+ * @param {Array<Array<number>>} worldPts 書いた線の点(世界)
+ * @param {number} c 書き始めた列
+ * @returns {boolean}
+ */
 function isRangeStroke(worldPts, c) {
   if (S.kinds[c] === 'fr' || worldPts.length < 2) return false;
   const xs = worldPts.map(p => p[0]), ys = worldPts.map(p => p[1]);
@@ -314,16 +972,48 @@ function isRangeStroke(worldPts, c) {
   return dy >= RH * 1.6 && dx <= Math.max(RH * .45, dy * .12);
 }
 
+/**
+ * 縦の線から範囲を作る。引き始めと引き終わりのコマを含め、コマの区切りにそろえる。
+ * @returns {object|null} 範囲。2ページにまたがるときは null(ふつうの線として残す)
+ */
 function makeRange(worldPts, c, col) {
   const ys = worldPts.map(p => p[1]), xs = worldPts.map(p => p[0]);
   const top = hit(xs[0], Math.min(...ys)), bot = hit(xs[0], Math.max(...ys));
   if (!top || !bot || top.i !== bot.i) return null;
-  const f0 = Math.floor(top.frame), f1 = Math.max(f0 + 1, Math.floor(bot.frame) + 1);  // 引き始めと引き終わりのコマを含め、コマの区切りにそろえる
+  const f0 = Math.floor(top.frame), f1 = Math.max(f0 + 1, Math.floor(bot.frame) + 1);
   const cx = xs.reduce((a, b) => a + b, 0) / xs.length;
   return {type: 'range', color: col, c, frac: Math.min(.95, Math.max(.05, (cx - top.colLeft) / S.cw[c])), f0, f1};
 }
 
-// ---------- 列の幅(書き込みより狭くしない) ----------
+/* =====================================================================
+   7. 書いた線をマスにひも付ける
+   ===================================================================== */
+
+/**
+ * 書いた線を、中心のあるマスにひも付ける。頭の欄なら欄のマスに、シートなら列とコマに。
+ * @param {Array<Array<number>>} worldPts 書いた線の点(世界)
+ * @param {string} col 色
+ * @returns {object|null} 書いた物。列の見出しやコマ番号の列など、書けない所なら null
+ */
+function anchorStroke(worldPts, col) {
+  const n = worldPts.length;
+  const cx = worldPts.reduce((a, p) => a + p[0], 0) / n, cy = worldPts.reduce((a, p) => a + p[1], 0) / n;
+  const rel = worldPts.map(p => [p[0] - cx, p[1] - cy, p[2]]);
+  const hc = headerCells().findIndex(c => cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h);
+  if (hc >= 0) {
+    const c = headerCells()[hc];
+    return {type: 'hdr', color: col, cell: hc, fx: (cx - c.x) / c.w, oy: cy - c.y, pts: rel};
+  }
+  const h = hit(cx, cy);
+  if (!h || h.inHeader || h.c === 0) return null;
+  return {type: 'ink', color: col, c: h.c, frac: Math.min(.98, Math.max(.02, h.frac)), f: h.frame, pts: rel};
+}
+
+/**
+ * 列を、書いた物より狭くしないための、いちばん狭い幅。
+ * @param {number} c 列の番号
+ * @returns {number}
+ */
 function minWidth(c) {
   let m = 24;
   S.strokes.forEach(st => {
@@ -335,98 +1025,278 @@ function minWidth(c) {
   return m;
 }
 
-// ---------- 入力(ペン・指・マウス) ----------
-const touches = new Map();
-const fingerPen = new Set();      // ペンとして扱っている指
-let fingerPos = null;
-let act = null;   // 今の操作 {kind, ...}
-function toast(t, ms) { const el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.display = 'none', ms || 3000); }
-function placePop(pop, x, y) {
-  pop.style.display = 'flex'; const r = stage.getBoundingClientRect();
-  pop.style.left = Math.max(8, Math.min(x, r.width - pop.offsetWidth - 8)) + 'px'; pop.style.top = Math.max(8, Math.min(y, r.height - pop.offsetHeight - 8)) + 'px';
+/**
+ * 書いた物の中心(選ぶ・動かすときに使う)。
+ * @returns {Array<number>|null} 世界の点
+ */
+function centerOf(st) {
+  if (st.type === 'hdr') { const c = headerCells()[st.cell]; return c ? [c.x + st.fx * c.w, c.y + st.oy] : null; }
+  if (st.type === 'range') { const g = rangeGeom(st); return g ? [g.x, (g.y0 + g.y1) / 2] : null; }
+  const ft = frameTop(Math.floor(st.f));
+  if (!ft) return null;
+  return [pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c], ft.y + (st.f - Math.floor(st.f)) * RH];
 }
-function panTo(a, sx, sy) {
-  a.moved = a.moved || Math.hypot(sx - a.x0, sy - a.y0) > 10;
-  const r = stage.getBoundingClientRect(), ww = (pageX(1) + pageW() + PAD) * view.s, wh = (bodyY + PER_PAGE * RH + 8) * view.s, keep = 160;
-  view.tx = Math.min(keep, Math.max(r.width - ww - keep, a.tx + sx - a.x0));
-  view.ty = Math.min(keep, Math.max(r.height - wh - keep, a.ty + sy - a.y0)); draw();
-}
-function hidePops() { document.getElementById('selpop').style.display = 'none'; document.getElementById('framepop').style.display = 'none'; }
 
-cv.addEventListener('pointerdown', (e) => {
-  cv.setPointerCapture(e.pointerId);
-  const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
-  if (e.pointerType === 'touch') {                // 指: 道具を選んでいれば、1本目の指はペンと同じ。2本で拡大・縮小、端からめくる
-    const atEdge = sx < EDGE || sx > r.width - EDGE;
-    if (tool !== 'none' && touches.size === 0 && fingerPen.size === 0 && !atEdge) {  // 「指で書く」のときは、1本目の指をペンとして扱う
-      fingerPen.add(e.pointerId); fingerPos = [sx, sy];
-      return penDown(e, sx, sy);
-    }
-    if (fingerPen.size) {                         // 書いている途中で2本目の指が来たら、書くのをやめて拡大・縮小にする
-      const id = [...fingerPen][0]; fingerPen.clear(); touches.set(id, fingerPos); act = null; draw();
-    }
-    touches.set(e.pointerId, [sx, sy]);
-    if (touches.size === 1) act = {tap: atEdge ? null : tapTarget(...S2W(sx, sy)), kind: atEdge ? 'edge' : 'pan', x0: sx, y0: sy, tx: view.tx, ty: view.ty};
-    if (touches.size === 2) { const [a, b] = [...touches.values()]; act = {kind: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.s, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tx: view.tx, ty: view.ty}; }
-    return;
-  }
-  penDown(e, sx, sy);
-});
+/* =====================================================================
+   8. 列とコマを足す・抜く
+   ===================================================================== */
+
+/** @returns {number} 列を足す「+」の大きさ */
 function plusSize() { return Math.min(px(30), CH * .34); }
-function plusButtons(i) {                       // 原画とセルの見出しの右端の「+」の場所(世界の座標)
+
+/**
+ * 原画・セル・カメラの見出しの右端の「+」の場所。欄が画面で狭いときは出さない。
+ * @param {number} i ページ
+ * @returns {Array<{kind:string, x:number, y:number, s:number}>}
+ */
+function plusButtons(i) {
   const x0 = pageX(i), z = plusSize(), out = [];
-  groups().forEach(([k, a, b]) => { if ((k === 'act' || k === 'cel') && (colX(b) - colX(a)) * view.s > 70) out.push({kind: k, x: x0 + colX(b) - z - px(3), y: HH + 8 + px(3), s: z}); });
+  groups().forEach(([k, a, b]) => {
+    if (ADDABLE.includes(k) && (colX(b) - colX(a)) * view.s > 70) out.push({kind: k, x: x0 + colX(b) - z - px(3), y: HH + 8 + px(3), s: z});
+  });
   return out;
 }
-function tapTarget(wx, wy) {                    // 押した所に働きがあれば返す
-  for (let i = 0; i < 2; i++) for (const b of plusButtons(i)) if (wx >= b.x - px(6) && wx <= b.x + b.s + px(6) && wy >= b.y - px(6) && wy <= b.y + b.s + px(6)) return {type: 'plus', kind: b.kind};
+
+/**
+ * 原画・セル・カメラの右に1列足す(A〜Z まで)。右の列の書き込みは列ごとずれる。
+ * 足す列の幅は右端の列と同じ。ただしカメラは広いので、200 までにする。
+ * @param {string} kind 'act'・'cel'・'cam'
+ */
+function addCol(kind) {
+  const n = S.kinds.filter(k => k === kind).length;
+  if (n >= 26) { toast('Z まで足しました。これ以上は足せません'); return; }
+  snapshot();
+  const at = S.kinds.lastIndexOf(kind) + 1;
+  S.kinds.splice(at, 0, kind);
+  S.cw.splice(at, 0, Math.min(S.cw[at - 1], 200));
+  S.strokes.forEach(st => { if (st.type !== 'hdr' && st.c >= at) st.c++; });
+  save();
+  draw();
+  toast(`${ADD_LABEL[kind]}に ${LETTERS[n]} の列を足しました。画面に入らないときは、鉛筆を外して横に動かして見ます`, 4500);
+}
+
+/**
+ * コマを足す・抜く。下の書き込みは線ごとずれ、またぐ範囲は伸び縮みする。
+ * @param {number} from コマ番号(足すときはこの上に足す)
+ * @param {number} d 1=足す、-1=抜く
+ */
+function shiftFrames(from, d) {
+  S.strokes = S.strokes.filter(st => !(d < 0 && st.type === 'ink' && Math.floor(st.f) === from));
+  S.strokes.forEach(st => {
+    if (st.type === 'range') { if (st.f0 >= from) st.f0 += d; if (st.f1 > from) st.f1 += d; }
+    else if (st.type === 'ink' && st.f >= from) st.f += d;
+  });
+}
+
+/* =====================================================================
+   9. 知らせと小さな窓
+   ===================================================================== */
+
+/**
+ * 知らせを上に出す。
+ * @param {string} t 文
+ * @param {number} [ms] 出しておく時間(はじめは 3 秒。読む時間をとる)
+ */
+function toast(t, ms) {
+  const el = document.getElementById('toast');
+  el.textContent = t;
+  el.style.display = 'block';
+  clearTimeout(toast.h);
+  toast.h = setTimeout(() => el.style.display = 'none', ms || 3000);
+}
+
+/** 小さな窓を、画面からはみ出さないように置く */
+function placePop(pop, x, y) {
+  pop.style.display = 'flex';
+  const r = stage.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(x, r.width - pop.offsetWidth - 8)) + 'px';
+  pop.style.top = Math.max(8, Math.min(y, r.height - pop.offsetHeight - 8)) + 'px';
+}
+
+/** 小さな窓をすべて閉じる */
+function hidePops() {
+  document.getElementById('selpop').style.display = 'none';
+  document.getElementById('framepop').style.display = 'none';
+}
+
+/** 上の帯に、今なにができるかを言葉で大きく出す */
+function showNow() {
+  const sw = document.getElementById('nowsw'), t = document.getElementById('nowtext');
+  sw.style.background = tool === 'ink' ? color : 'transparent';
+  t.textContent = tool === 'ink' ? `${toolName}で書けます`
+    : tool === 'eraser' ? '消しゴム: なぞった線を消します'
+    : tool === 'select' ? '線を囲むと、その線を動かせます'
+    : 'シートを動かせます(鉛筆を押すと書けます)';
+}
+
+/* =====================================================================
+   10. 押した所の働き(つまみ・「+」・コマ番号)
+   ===================================================================== */
+
+/**
+ * 押した所に、幅や高さを変えるつまみがあれば返す。道具に関係なく働く。
+ * @returns {object|null} hdrW=頭の欄の幅、memo=MEMO の高さ、col=列の幅
+ */
+function gripAt(wx, wy) {
+  for (const g of headerGrips()) {
+    if (Math.abs(wx - g.x) * view.s < 16 && wy >= g.y && wy <= g.y + g.h + px(6)) return {kind: 'hdrW', k: g.k};
+  }
+  const m = memoGrip();
+  if (wx >= m.x && wx <= m.x + m.w && wy >= m.y && wy <= m.y + m.h) return {kind: 'memo'};
+  const h = hit(wx - px(8), wy);                    // 右端のつまみは、ページの外側に少しはみ出しても拾う
+  if (h && wy > HH + 8 + CH * .45 && wy < bodyY) {
+    const x0 = pageX(h.i);
+    for (let c = 1; c <= S.cw.length; c++) {          // c が列の数のときは、ページの右端
+      const right = c === S.cw.length;
+      if (Math.abs(wx - (x0 + colX(c))) * view.s < 14 && Math.min(S.cw[c - 1], right ? Infinity : S.cw[c]) * view.s >= 28) return {kind: 'col', c: c - 1};
+    }
+  }
+  return null;
+}
+
+/**
+ * つまみを動かし始める。
+ * @param {object} g gripAt の結果
+ * @returns {object} 今の操作
+ */
+function startGrip(g, wx, wy) {
+  snapshot();
+  if (g.kind === 'hdrW') return {kind: 'hdrW', k: g.k};
+  if (g.kind === 'memo') return {kind: 'memo', y0: wy, h0: S.memoH};
+  return {kind: 'resize', c: g.c, x0: wx, w0: S.cw[g.c]};
+}
+
+/**
+ * 押した所に「+」かコマ番号があれば返す。
+ * @returns {{type:string, kind?:string, f?:number}|null}
+ */
+function tapTarget(wx, wy) {
+  for (let i = 0; i < 2; i++) {
+    for (const b of plusButtons(i)) {
+      if (wx >= b.x - px(6) && wx <= b.x + b.s + px(6) && wy >= b.y - px(6) && wy <= b.y + b.s + px(6)) return {type: 'plus', kind: b.kind};
+    }
+  }
   const h = hit(wx, wy);
   if (h && h.c === 0 && !h.inHeader) return {type: 'frame', f: Math.floor(h.frame)};
   return null;
 }
+
+/**
+ * 押した所の働きをする(列を足す、コマを足す・抜くの窓を出す)。
+ * @param {object} t tapTarget の結果
+ * @param {number} sx 画面の x(窓を出す場所)
+ * @param {number} sy 画面の y
+ */
 function doTap(t, sx, sy) {
   if (t.type === 'plus') return addCol(t.kind);
-  const pop = document.getElementById('framepop'); pop.dataset.f = t.f; placePop(pop, sx + 12, sy + 12);
+  const pop = document.getElementById('framepop');
+  pop.dataset.f = t.f;
+  placePop(pop, sx + 12, sy + 12);
 }
-function addCol(kind) {                         // 原画・セルの右に1列足す(A〜Z まで)。右の列の書き込みは列ごとずれる
-  const n = S.kinds.filter(k => k === kind).length;
-  if (n >= 26) { toast('Z まで足しました。これ以上は足せません'); return; }
-  snapshot(); const at = S.kinds.lastIndexOf(kind) + 1;
-  S.kinds.splice(at, 0, kind); S.cw.splice(at, 0, S.cw[at - 1]);
-  S.strokes.forEach(st => { if (st.type !== 'hdr' && st.c >= at) st.c++; });
-  save(); draw(); toast(`${kind === 'act' ? '原画' : 'セル'}に ${LETTERS[n]} の列を足しました。画面に入らないときは、鉛筆を外して横に動かして見ます`, 4500);
-}
+
+/* =====================================================================
+   11. 入力(ペン・指・マウス)
+   鉛筆などを選んでいる間は、ペンでも指でも書く。何も選んでいないときは、なぞるとシートが動く。
+   2本の指で拡大・縮小。画面の端から内へなぞるとめくる。
+   ===================================================================== */
+
+/** 拡大・移動に使っている指 */
+const touches = new Map();
+/** ペンとして扱っている指 */
+const fingerPen = new Set();
+/** ペンとして扱っている指の、最後の場所(2本目の指が来たとき、拡大に切り替えるため) */
+let fingerPos = null;
+/** 今の操作。kind: ink / erase / lasso / move / resize / hdrW / memo / rangeEnd / pan / edge / pinch */
+let act = null;
+
+/** @returns {boolean} 指の操作か(書くのに使っている指は除く) */
+const isGesture = (e) => e.pointerType === 'touch' && !fingerPen.has(e.pointerId);
+
+cv.addEventListener('pointerdown', (e) => {
+  cv.setPointerCapture(e.pointerId);
+  const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (e.pointerType === 'touch') {
+    const atEdge = sx < EDGE || sx > r.width - EDGE;
+    const grip = gripAt(...S2W(sx, sy));
+    // 1本目の指は、道具を選んでいるか、つまみの上なら、ペンと同じに扱う
+    if ((tool !== 'none' || grip) && touches.size === 0 && fingerPen.size === 0 && !atEdge) {
+      fingerPen.add(e.pointerId);
+      fingerPos = [sx, sy];
+      return penDown(e, sx, sy);
+    }
+    // 書いている途中で2本目の指が来たら、書くのをやめて拡大・縮小にする
+    if (fingerPen.size) {
+      const id = [...fingerPen][0];
+      fingerPen.clear();
+      touches.set(id, fingerPos);
+      act = null;
+      draw();
+    }
+    touches.set(e.pointerId, [sx, sy]);
+    if (touches.size === 1) act = {kind: atEdge ? 'edge' : 'pan', tap: atEdge ? null : tapTarget(...S2W(sx, sy)), x0: sx, y0: sy, tx: view.tx, ty: view.ty};
+    if (touches.size === 2) {
+      const [a, b] = [...touches.values()];
+      act = {kind: 'pinch', d0: Math.hypot(a[0] - b[0], a[1] - b[1]), s0: view.s, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], tx: view.tx, ty: view.ty};
+    }
+    return;
+  }
+  penDown(e, sx, sy);
+});
+
+/**
+ * ペン(またはペンとして扱う指)を置いたときに、何をするかを決める。
+ * 順番: つまみ → 何も選んでいなければ動かす → 「+」 → 範囲の端の丸 → コマ番号 → 消す → 囲む → 書く
+ * @param {PointerEvent} e
+ * @param {number} sx 画面の x
+ * @param {number} sy 画面の y
+ */
 function penDown(e, sx, sy) {
   hidePops();
-  const [tx0, ty0] = S2W(sx, sy), tgt = tapTarget(tx0, ty0);
-  if (tool === 'none') { act = {kind: 'pan', x0: sx, y0: sy, tx: view.tx, ty: view.ty, tap: tgt}; return; }  // 解除中は、書かずに動かす。動かさずに離せば押したことにする
+  const [wx, wy] = S2W(sx, sy), tgt = tapTarget(wx, wy), grip = gripAt(wx, wy);
+  if (grip) { act = startGrip(grip, wx, wy); return; }
+  // 何も選んでいないときは、書かずに動かす。動かさずに離せば押したことにする
+  if (tool === 'none') { act = {kind: 'pan', x0: sx, y0: sy, tx: view.tx, ty: view.ty, tap: tgt}; return; }
   if (tgt && tgt.type === 'plus') { doTap(tgt, sx, sy); return; }
-  const [wx, wy] = S2W(sx, sy), h = hit(wx, wy);
-  // 列の境目のつまみ
-  if (h && wy > HH + 8 + CH * .45 && wy < bodyY) {
-    const x0 = pageX(h.i);
-    for (let c = 1; c < S.cw.length; c++) {
-      if (Math.abs(wx - (x0 + colX(c))) * view.s < 14) { snapshot(); act = {kind: 'resize', c: c - 1, x0: wx, w0: S.cw[c - 1]}; return; }
+  // 範囲の端の丸(見えている台詞とカメラだけ。原画とセルの線は、書くじゃまをしない)
+  for (let k = S.strokes.length - 1; k >= 0; k--) {
+    const st = S.strokes[k];
+    if (st.type !== 'range' || !['dl', 'cam'].includes(S.kinds[st.c])) continue;
+    const g = rangeGeom(st);
+    if (!g) continue;
+    for (const [end, y] of [['f0', g.y0], ['f1', g.y1]]) {
+      if (Math.hypot(wx - g.x, wy - y) * view.s < 14) { snapshot(); act = {kind: 'rangeEnd', k, end}; return; }
     }
   }
-  // 範囲の端の丸
-  for (let k = S.strokes.length - 1; k >= 0; k--) {
-    const st = S.strokes[k]; if (st.type !== 'range' || !['dl', 'cam'].includes(S.kinds[st.c])) continue;  // 丸が見える台詞とカメラだけ。原画とセルの線は、書くじゃまをしない
-    const g = rangeGeom(st); if (!g) continue;
-    for (const [end, y] of [['f0', g.y0], ['f1', g.y1]]) if (Math.hypot(wx - g.x, wy - y) * view.s < 14) { snapshot(); act = {kind: 'rangeEnd', k, end}; return; }
-  }
-  // コマ番号の列を押すと、足す・抜くのボタン
   if (tgt && tgt.type === 'frame') { doTap(tgt, sx, sy); return; }
-  const eraser = tool === 'eraser' || (e.buttons & 32);  // ペンの後ろ(消しゴムの側)
-  if (eraser) { snapshot(); act = {kind: 'erase'}; eraseAt(wx, wy); return; }
+  if (tool === 'eraser' || (e.buttons & 32)) {      // 32 = ペンの後ろ(消しゴムの側)
+    snapshot();
+    act = {kind: 'erase'};
+    eraseAt(wx, wy);
+    return;
+  }
   if (tool === 'select') {
-    const inside = selection.length && selBox() && pointIn(selBox(), wx, wy);
-    if (inside) { snapshot(); act = {kind: 'move', x0: wx, y0: wy}; return; }
-    selection = []; act = {kind: 'lasso', x0: wx, y0: wy, x1: wx, y1: wy}; draw(); return;
+    const box = selBox();
+    if (selection.length && box && pointIn(box, wx, wy)) { snapshot(); act = {kind: 'move', x0: wx, y0: wy}; return; }
+    selection = [];
+    act = {kind: 'lasso', x0: wx, y0: wy, x1: wx, y1: wy};
+    draw();
+    return;
   }
   act = {kind: 'ink', pts: [[wx, wy, e.pressure || .5]]};
 }
-const isGesture = (e) => e.pointerType === 'touch' && !fingerPen.has(e.pointerId);  // 指の操作(書く指は除く)
+
+/**
+ * シートを動かす。動かしすぎて画面から消えないよう、端を少し残して止める。
+ * @param {object} a 動かし始めの操作(x0, y0, tx, ty)
+ */
+function panTo(a, sx, sy) {
+  a.moved = a.moved || Math.hypot(sx - a.x0, sy - a.y0) > 10;
+  const r = stage.getBoundingClientRect(), ww = (pageX(1) + pageW() + PAD) * view.s, wh = worldH() * view.s, keep = 160;
+  view.tx = Math.min(keep, Math.max(r.width - ww - keep, a.tx + sx - a.x0));
+  view.ty = Math.min(keep, Math.max(r.height - wh - keep, a.ty + sy - a.y0));
+  draw();
+}
+
 cv.addEventListener('pointermove', (e) => {
   const r = stage.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
   if (fingerPen.has(e.pointerId)) fingerPos = [sx, sy];
@@ -437,163 +1307,372 @@ cv.addEventListener('pointermove', (e) => {
       const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       const s = Math.min(fitScale * 5, Math.max(fitScale * .8, act.s0 * d / act.d0));
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      view.tx = mid[0] - (act.mid[0] - act.tx) * s / act.s0; view.ty = mid[1] - (act.mid[1] - act.ty) * s / act.s0; view.s = s; draw();
+      view.tx = mid[0] - (act.mid[0] - act.tx) * s / act.s0;
+      view.ty = mid[1] - (act.mid[1] - act.ty) * s / act.s0;
+      view.s = s;
+      draw();
     } else if (act && act.kind === 'pan') {
       panTo(act, sx, sy);
-    } else if (act && act.kind === 'edge') { act.x1 = sx; }
+    } else if (act && act.kind === 'edge') {
+      act.x1 = sx;
+    }
     return;
   }
   if (!act) return;
   if (act.kind === 'pan') return panTo(act, sx, sy);
   const [wx, wy] = S2W(sx, sy);
-  if (act.kind === 'ink') {                       // 遅れを減らすため、途中の点もすべて拾い、新しい部分だけを描く
-    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    ctx.save(); ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s); ctx.strokeStyle = color; ctx.lineCap = 'round';
-    for (const ev of evs) {
-      const [x, y] = S2W(ev.clientX - r.left, ev.clientY - r.top), last = act.pts[act.pts.length - 1];
-      ctx.lineWidth = 0.8 + 2.2 * (ev.pressure || .5);
-      ctx.beginPath(); ctx.moveTo(last[0], last[1]); ctx.lineTo(x, y); ctx.stroke();
-      act.pts.push([x, y, ev.pressure || .5]);
+  switch (act.kind) {
+    case 'ink': {
+      // 遅れを減らすため、途中の点もすべて拾い、新しい部分だけを描く
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      ctx.save();
+      ctx.translate(view.tx, view.ty);
+      ctx.scale(view.s, view.s);
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      for (const ev of evs) {
+        const [x, y] = S2W(ev.clientX - r.left, ev.clientY - r.top), last = act.pts[act.pts.length - 1];
+        ctx.lineWidth = 0.8 + 2.2 * (ev.pressure || .5);
+        ctx.beginPath();
+        ctx.moveTo(last[0], last[1]);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+        act.pts.push([x, y, ev.pressure || .5]);
+      }
+      ctx.restore();
+      break;
     }
-    ctx.restore();
-  } else if (act.kind === 'erase') { eraseAt(wx, wy);
-  } else if (act.kind === 'lasso') { act.x1 = wx; act.y1 = wy; draw(); drawLasso();
-  } else if (act.kind === 'move') { act.dx = wx - act.x0; act.dy = wy - act.y0; draw(); drawMovePreview();
-  } else if (act.kind === 'resize') { S.cw[act.c] = Math.max(minWidth(act.c), act.w0 + (wx - act.x0)); draw();
-  } else if (act.kind === 'rangeEnd') {
-    const h = hit(wx, wy); if (!h) return; const st = S.strokes[act.k], f = Math.round(h.frame);
-    if (act.end === 'f0') st.f0 = Math.min(f, st.f1 - 1); else st.f1 = Math.max(f, st.f0 + 1); draw();
+    case 'erase':
+      eraseAt(wx, wy);
+      break;
+    case 'lasso':
+      act.x1 = wx;
+      act.y1 = wy;
+      draw();
+      drawLasso();
+      break;
+    case 'move':
+      act.dx = wx - act.x0;
+      act.dy = wy - act.y0;
+      draw();
+      drawMovePreview();
+      break;
+    case 'resize':
+      S.cw[act.c] = Math.max(minWidth(act.c), act.w0 + (wx - act.x0));
+      draw();
+      break;
+    case 'hdrW': {
+      // 左右のマスの幅を分け直す。どちらも書いた物より狭くしない
+      const cells = headerCells(), total = pageX(1) + pageW() - PAD, k = act.k, pair = S.hw[k] + S.hw[k + 1];
+      const f = Math.min(pair - headerMinFrac(k + 1), Math.max(headerMinFrac(k), (wx - cells[k].x) / total));
+      S.hw[k] = f;
+      S.hw[k + 1] = pair - f;
+      draw();
+      break;
+    }
+    case 'memo':
+      S.memoH = Math.min(MEMO_MAX, Math.max(memoMinH(), act.h0 + (wy - act.y0)));
+      layout();
+      draw();
+      break;
+    case 'rangeEnd': {
+      const h = hit(wx, wy);
+      if (!h) return;
+      const st = S.strokes[act.k], f = Math.round(h.frame);
+      if (act.end === 'f0') st.f0 = Math.min(f, st.f1 - 1);
+      else st.f1 = Math.max(f, st.f0 + 1);
+      draw();
+      break;
+    }
   }
 });
+
+/**
+ * ペンや指を離したときに、操作を終える(線を残す、選ぶ、動かした先にそろえる、など)。
+ * @param {PointerEvent} e
+ */
 function endPointer(e) {
-  if (fingerPen.has(e.pointerId)) fingerPen.delete(e.pointerId);
-  else if (e.pointerType === 'touch') {
+  if (fingerPen.has(e.pointerId)) {
+    fingerPen.delete(e.pointerId);
+  } else if (e.pointerType === 'touch') {
     if (act && act.kind === 'edge' && act.x1 !== undefined) {   // 端から内へなぞったら、めくる
       const r = stage.getBoundingClientRect();
       if (act.x0 > r.width - EDGE && act.x0 - act.x1 > 60) flip(1);
       if (act.x0 < EDGE && act.x1 - act.x0 > 60) flip(-1);
     }
-    if (act && act.kind === 'pan' && !act.moved && act.tap && touches.size === 1) { const r = stage.getBoundingClientRect(); doTap(act.tap, e.clientX - r.left, e.clientY - r.top); }
-    touches.delete(e.pointerId); if (touches.size === 0) act = null; return;
+    if (act && act.kind === 'pan' && !act.moved && act.tap && touches.size === 1) {
+      const r = stage.getBoundingClientRect();
+      doTap(act.tap, e.clientX - r.left, e.clientY - r.top);
+    }
+    touches.delete(e.pointerId);
+    if (touches.size === 0) act = null;
+    return;
   }
   if (!act) return;
-  if (act.kind === 'pan' && !act.moved && act.tap) { const r = stage.getBoundingClientRect(); doTap(act.tap, e.clientX - r.left, e.clientY - r.top); }
+  if (act.kind === 'pan' && !act.moved && act.tap) {
+    const r = stage.getBoundingClientRect();
+    doTap(act.tap, e.clientX - r.left, e.clientY - r.top);
+  }
   if (act.kind === 'ink' && act.pts.length) {
     const h = hit(act.pts[0][0], act.pts[0][1]);
     snapshot();
     const rg = h && !h.inHeader && isRangeStroke(act.pts, h.c) ? makeRange(act.pts, h.c, color) : null;
-    if (rg) { S.strokes.push(rg); draw(); }
-    else { const st = anchorStroke(act.pts, color); if (st) S.strokes.push(st); else undoStack.pop(); }
+    if (rg) {
+      S.strokes.push(rg);
+    } else {
+      const st = anchorStroke(act.pts, color);
+      if (st) S.strokes.push(st);
+      else undoStack.pop();                           // 書けない所に書いた線は残さない
+    }
     save();
   } else if (act.kind === 'lasso') {
     const b = {x0: Math.min(act.x0, act.x1), x1: Math.max(act.x0, act.x1), y0: Math.min(act.y0, act.y1), y1: Math.max(act.y0, act.y1)};
     selection = S.strokes.map((st, k) => [st, k]).filter(([st]) => { const p = centerOf(st); return p && pointIn(b, p[0], p[1]); }).map(([, k]) => k);
     showSelPop();
   } else if (act.kind === 'move' && act.dx !== undefined) {
-    const df = Math.round(act.dy / RH);           // 縦はコマの区切りにそろえる
-    selection.forEach(k => { const st = S.strokes[k], p = centerOf(st); if (!p) return;
-      const h = hit(p[0] + act.dx, p[1]); if (!h) return;
-      if (st.type === 'hdr') return;            // 頭の欄の線は、動かさない
+    const df = Math.round(act.dy / RH);               // 縦はコマの区切りにそろえる
+    selection.forEach(k => {
+      const st = S.strokes[k], p = centerOf(st);
+      if (!p || st.type === 'hdr') return;            // 頭の欄の線は、動かさない
+      const h = hit(p[0] + act.dx, p[1]);
+      if (!h) return;
       if (st.type === 'range') { st.f0 += df; st.f1 += df; st.c = h.c; st.frac = h.frac; }
       else { st.f += df; st.c = h.c; st.frac = Math.min(.98, Math.max(.02, h.frac)); }
     });
-    save(); showSelPop();
-  } else if (act.kind === 'resize' || act.kind === 'rangeEnd' || act.kind === 'erase') { save(); }
-  act = null; draw();
+    save();
+    showSelPop();
+  } else if (['resize', 'hdrW', 'memo', 'rangeEnd', 'erase'].includes(act.kind)) {
+    if (act.kind === 'memo') fitScale = stage.getBoundingClientRect().height / worldH();
+    save();
+  }
+  act = null;
+  draw();
 }
-cv.addEventListener('pointerup', endPointer); cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
 
-function centerOf(st) {
-  if (st.type === 'hdr') { const c = headerCells()[st.cell]; return c ? [c.x + st.fx * c.w, c.y + st.fy * c.h] : null; }
-  if (st.type === 'range') { const g = rangeGeom(st); return g ? [g.x, (g.y0 + g.y1) / 2] : null; }
-  const ft = frameTop(Math.floor(st.f)); if (!ft) return null;
-  return [pageX(ft.i) + colX(st.c) + st.frac * S.cw[st.c], ft.y + (st.f - Math.floor(st.f)) * RH];
-}
+/* =====================================================================
+   12. 選ぶ・動かす・消す・めくる
+   ===================================================================== */
+
+/** @returns {boolean} 点が四角の中にあるか */
 function pointIn(b, x, y) { return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; }
+
+/** @returns {object|null} 選んだ物をまとめて囲む四角(世界) */
 function selBox() {
-  const ps = selection.map(k => centerOf(S.strokes[k])).filter(Boolean); if (!ps.length) return null;
-  return {x0: Math.min(...ps.map(p => p[0])) - 16, x1: Math.max(...ps.map(p => p[0])) + 16, y0: Math.min(...ps.map(p => p[1])) - 14, y1: Math.max(...ps.map(p => p[1])) + 14};
+  const ps = selection.map(k => centerOf(S.strokes[k])).filter(Boolean);
+  if (!ps.length) return null;
+  return {x0: Math.min(...ps.map(p => p[0])) - 16, x1: Math.max(...ps.map(p => p[0])) + 16,
+          y0: Math.min(...ps.map(p => p[1])) - 14, y1: Math.max(...ps.map(p => p[1])) + 14};
 }
+
+/** 囲んでいる途中の点線を描く */
 function drawLasso() {
-  ctx.save(); ctx.translate(view.tx, view.ty); ctx.scale(view.s, view.s);
-  ctx.strokeStyle = '#1E66A8'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2 / view.s;
-  ctx.strokeRect(act.x0, act.y0, act.x1 - act.x0, act.y1 - act.y0); ctx.restore();
+  ctx.save();
+  ctx.translate(view.tx, view.ty);
+  ctx.scale(view.s, view.s);
+  ctx.strokeStyle = '#1E66A8';
+  ctx.setLineDash([6, 4]);
+  ctx.lineWidth = 2 / view.s;
+  ctx.strokeRect(act.x0, act.y0, act.x1 - act.x0, act.y1 - act.y0);
+  ctx.restore();
 }
+
+/** 動かしている途中の、置く先の見本を薄く描く(縦はコマの区切りにそろえて見せる) */
 function drawMovePreview() {
-  ctx.save(); ctx.translate(view.tx + act.dx * view.s, view.ty + Math.round(act.dy / RH) * RH * view.s); ctx.scale(view.s, view.s); ctx.globalAlpha = .5;
-  selection.forEach(k => drawStroke(S.strokes[k], true)); ctx.restore();
+  ctx.save();
+  ctx.translate(view.tx + act.dx * view.s, view.ty + Math.round(act.dy / RH) * RH * view.s);
+  ctx.scale(view.s, view.s);
+  ctx.globalAlpha = .5;
+  selection.forEach(k => drawStroke(S.strokes[k], true));
+  ctx.restore();
 }
+
+/** 選んだ物の横に、写す・消す・やめるの窓を出す */
 function showSelPop() {
   const b = selBox(), pop = document.getElementById('selpop');
   if (!b) { pop.style.display = 'none'; return; }
-  const [sx, sy] = W2S(b.x1, b.y0); placePop(pop, sx + 12, sy);
+  const [sx, sy] = W2S(b.x1, b.y0);
+  placePop(pop, sx + 12, sy);
 }
+
+/** なぞった所の近くの書き込みを消す */
 function eraseAt(wx, wy) {
-  const r = 10 / view.s; let hitAny = false;
+  const r = 10 / view.s;
+  let hitAny = false;
   S.strokes = S.strokes.filter(st => {
-    if (st.type === 'range') { const g = rangeGeom(st); const near = g && Math.abs(wx - g.x) < r && wy > g.y0 - r && wy < g.y1 + r; hitAny ||= near; return !near; }
-    const pts = strokeWorld(st); const near = pts && pts.some(p => Math.hypot(p[0] - wx, p[1] - wy) < r); hitAny ||= near; return !near;
+    let near;
+    if (st.type === 'range') {
+      const g = rangeGeom(st);
+      near = g && Math.abs(wx - g.x) < r && wy > g.y0 - r && wy < g.y1 + r;
+    } else {
+      const pts = strokeWorld(st);
+      near = pts && pts.some(p => Math.hypot(p[0] - wx, p[1] - wy) < r);
+    }
+    hitAny ||= !!near;
+    return !near;
   });
   if (hitAny) { selection = []; draw(); }
 }
+
+/**
+ * 100コマずつめくる。
+ * @param {number} d 1=次、-1=前
+ */
 function flip(d) {
   if (S.spread + d < 0) { toast('これより前のコマはありません'); return; }
-  S.spread += d; selection = []; hidePops(); save(); draw(); toast(`${firstFrame(0)}〜${firstFrame(0) + 199}コマ`);
+  S.spread += d;
+  selection = [];
+  hidePops();
+  save();
+  draw();
+  toast(`${firstFrame(0)}〜${firstFrame(0) + 199}コマ`);
 }
 
-// ---------- ボタン ----------
-// 色・消しゴム・囲んで選ぶ のどれかを選んでいる間だけ、ペンでも指でも書ける。選んでいる物をもう一度押すと外れ、書けなくなる(1本の指で動かせる)
-let toolName = '鉛筆';
-function showNow() {                              // 上の帯: 今なにができるかを、言葉で大きく出す
-  const sw = document.getElementById('nowsw'), t = document.getElementById('nowtext');
-  sw.style.background = tool === 'ink' ? color : 'transparent';
-  t.textContent = tool === 'ink' ? `${toolName}で書けます` : tool === 'eraser' ? '消しゴム: なぞった線を消します'
-    : tool === 'select' ? '線を囲むと、その線を動かせます' : 'シートを動かせます(鉛筆を押すと書けます)';
-}
+/* =====================================================================
+   13. ボタン
+   ===================================================================== */
+
+/** @param {string} id 要素の id @param {Function} f 押したときの働き */
+const on = (id, f) => { document.getElementById(id).onclick = f; };
+
+// 鉛筆・消しゴム・囲んで動かす: 選んでいる物をもう一度押すと外れ、なぞるとシートが動く
 document.querySelectorAll('.tool[data-tool]').forEach(b => b.addEventListener('click', () => {
   const off = b.classList.contains('on');
   document.querySelectorAll('.tool[data-tool]').forEach(x => x.classList.remove('on'));
-  if (off) tool = 'none';
-  else { b.classList.add('on'); tool = b.dataset.tool; toolName = b.dataset.name; if (b.dataset.color) color = b.dataset.color; }
-  selection = []; hidePops(); showNow(); draw();
+  if (off) {
+    tool = 'none';
+  } else {
+    b.classList.add('on');
+    tool = b.dataset.tool;
+    toolName = b.dataset.name;
+    if (b.dataset.color) color = b.dataset.color;
+  }
+  selection = [];
+  hidePops();
+  showNow();
+  draw();
 }));
-document.getElementById('undo').onclick = () => { if (!undoStack.length) return; redoStack.push(JSON.stringify(S)); S = JSON.parse(undoStack.pop()); selection = []; hidePops(); save(); draw(); };
-document.getElementById('redo').onclick = () => { if (!redoStack.length) return; undoStack.push(JSON.stringify(S)); S = JSON.parse(redoStack.pop()); save(); draw(); };
-const zoomBy = (k) => { const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, s = Math.min(fitScale * 5, Math.max(fitScale * .8, view.s * k));
-  view.tx = cx - (cx - view.tx) * s / view.s; view.ty = cy - (cy - view.ty) * s / view.s; view.s = s; draw(); };
-document.getElementById('zin').onclick = () => zoomBy(1.4);
-document.getElementById('zout').onclick = () => { zoomBy(1 / 1.4); if (view.s <= fitScale * 1.01) { view = {s: fitScale, tx: 0, ty: 0}; draw(); } };
-document.getElementById('fit').onclick = () => { view = {s: fitScale, tx: 0, ty: 0}; draw(); };
-document.getElementById('fcancel').onclick = () => hidePops();
-document.getElementById('prev').onclick = () => flip(-1);
-document.getElementById('next').onclick = () => flip(1);
-document.getElementById('copy').onclick = () => { snapshot(); const add = selection.map(k => Object.assign(JSON.parse(JSON.stringify(S.strokes[k])))); add.forEach(st => { if (st.type === 'range') { st.f0 += 2; st.f1 += 2; } else if (st.type === 'ink') st.f += 2; else st.fy = Math.min(.95, st.fy + .2); });
-  const n = S.strokes.length; S.strokes.push(...add); selection = add.map((_, i) => n + i); save(); draw(); showSelPop(); toast('写しを2コマ下に置きました。つかんで動かせます'); };
-document.getElementById('del').onclick = () => { snapshot(); S.strokes = S.strokes.filter((_, k) => !selection.includes(k)); selection = []; hidePops(); save(); draw(); };
-document.getElementById('cancel').onclick = () => { selection = []; hidePops(); draw(); };
-function shiftFrames(from, d) {                   // コマを足す(d=1)・抜く(d=-1)。下の書き込みは線ごとずれる
-  S.strokes = S.strokes.filter(st => !(d < 0 && st.type === 'ink' && Math.floor(st.f) === from));
-  S.strokes.forEach(st => { if (st.type === 'range') { if (st.f0 >= from) st.f0 += d; if (st.f1 > from) st.f1 += d; } else if (st.f >= from) st.f += d; });
+
+on('undo', () => {
+  if (!undoStack.length) return;
+  redoStack.push(JSON.stringify(S));
+  S = migrate(JSON.parse(undoStack.pop()));
+  layout();
+  selection = [];
+  hidePops();
+  save();
+  draw();
+});
+
+on('redo', () => {
+  if (!redoStack.length) return;
+  undoStack.push(JSON.stringify(S));
+  S = migrate(JSON.parse(redoStack.pop()));
+  layout();
+  save();
+  draw();
+});
+
+/**
+ * 画面のまん中を中心に、拡大・縮小する。
+ * @param {number} k 倍率(1 より大きいと拡大)
+ */
+function zoomBy(k) {
+  const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2;
+  const s = Math.min(fitScale * 5, Math.max(fitScale * .8, view.s * k));
+  view.tx = cx - (cx - view.tx) * s / view.s;
+  view.ty = cy - (cy - view.ty) * s / view.s;
+  view.s = s;
+  draw();
 }
-document.getElementById('fadd').onclick = () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, 1); hidePops(); save(); draw(); };
-document.getElementById('fdel').onclick = () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, -1); hidePops(); save(); draw(); };
-let passWho = null;
+
+/** 200コマ全体が見える倍率に戻す */
+function fitAll() {
+  fitScale = stage.getBoundingClientRect().height / worldH();
+  view = {s: fitScale, tx: 0, ty: 0};
+  draw();
+}
+
+on('zin', () => zoomBy(1.4));
+on('zout', () => { zoomBy(1 / 1.4); if (view.s <= fitScale * 1.01) fitAll(); });
+on('fit', fitAll);
+on('prev', () => flip(-1));
+on('next', () => flip(1));
+
+// 選んだ物: 写す(2コマ下に置く)・消す・やめる
+on('copy', () => {
+  snapshot();
+  const add = selection.map(k => JSON.parse(JSON.stringify(S.strokes[k])));
+  add.forEach(st => {
+    if (st.type === 'range') { st.f0 += 2; st.f1 += 2; }
+    else if (st.type === 'ink') st.f += 2;
+    else st.oy += 20;
+  });
+  const n = S.strokes.length;
+  S.strokes.push(...add);
+  selection = add.map((_, i) => n + i);
+  save();
+  draw();
+  showSelPop();
+  toast('写しを2コマ下に置きました。つかんで動かせます');
+});
+on('del', () => {
+  snapshot();
+  S.strokes = S.strokes.filter((_, k) => !selection.includes(k));
+  selection = [];
+  hidePops();
+  save();
+  draw();
+});
+on('cancel', () => { selection = []; hidePops(); draw(); });
+
+// コマを足す・抜く
+on('fadd', () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, 1); hidePops(); save(); draw(); });
+on('fdel', () => { snapshot(); shiftFrames(+document.getElementById('framepop').dataset.f, -1); hidePops(); save(); draw(); });
+on('fcancel', hidePops);
+
+// 渡す: いつもの相手が最初から選ばれている。試作なので実際には送らない
+/** 渡すボタンの文字を、いつもの相手に合わせる */
 function passLabel() { document.getElementById('pass').textContent = `動画 ${S.passTo}さんへ渡す ›`; }
-document.getElementById('pass').onclick = () => {   // いつもの相手が最初から選ばれている
-  passWho = S.passTo; document.querySelectorAll('.who').forEach(b => b.classList.toggle('on', b.dataset.who === passWho));
+on('pass', () => {
+  passWho = S.passTo;
+  document.querySelectorAll('.who').forEach(b => b.classList.toggle('on', b.dataset.who === passWho));
   document.getElementById('passdlg').style.display = 'flex';
-};
-document.querySelectorAll('.who').forEach(b => b.addEventListener('click', () => { passWho = b.dataset.who; document.querySelectorAll('.who').forEach(x => x.classList.toggle('on', x === b)); }));
-document.getElementById('passno').onclick = () => { document.getElementById('passdlg').style.display = 'none'; };
-document.getElementById('passyes').onclick = () => {
-  document.getElementById('passdlg').style.display = 'none'; S.passTo = passWho; save(); passLabel();
+});
+document.querySelectorAll('.who').forEach(b => b.addEventListener('click', () => {
+  passWho = b.dataset.who;
+  document.querySelectorAll('.who').forEach(x => x.classList.toggle('on', x === b));
+}));
+on('passno', () => { document.getElementById('passdlg').style.display = 'none'; });
+on('passyes', () => {
+  document.getElementById('passdlg').style.display = 'none';
+  S.passTo = passWho;
+  save();
+  passLabel();
   toast(`${passWho}さんへ渡しました(試作なので、実際には送っていません)`, 4000);
-};
-passLabel();
-document.getElementById('reset').onclick = () => { if (!confirm('書いたものをすべて消して、白紙に戻します。よろしいですか(あとから「戻す」で戻せます)')) return; snapshot(); S = blank(); save(); resize(); };
+});
+
+on('reset', () => {
+  if (!confirm('書いたものをすべて消して、白紙に戻します。よろしいですか(あとから「戻す」で戻せます)')) return;
+  snapshot();
+  S = blank();
+  layout();
+  save();
+  resize();
+});
+
+/* =====================================================================
+   14. 起動
+   ===================================================================== */
+
 window.addEventListener('resize', resize);
 showNow();
-document.fonts.ready.then(() => { resize(); toast('左の鉛筆を選ぶと、ペンでも指でも書けます。2本の指で広げると大きくなります', 7000); });
+passLabel();
+document.fonts.ready.then(() => {
+  resize();
+  toast('左の鉛筆を選ぶと、ペンでも指でも書けます。2本の指で広げると大きくなります', 7000);
+});
 </script>
 </body>
 </html>
